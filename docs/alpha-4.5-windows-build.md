@@ -27,7 +27,7 @@ section alpha.4.5.
    `ClassF-FlyAsh` is 60 % CAS2(am). Rates copied from CA2S(am); dissolvedUnits
    5 and 4. Also added to the impurity table and the "pozzolan" elastic
    category (`elastic_defaults_service.py`).
-2. **Operations Play button** resumes a paused run and is greyed out
+2. **Operations Play button** resumes a paused run and is grayed out
    otherwise. The old VCCTL demo dialog ("Start New Operation", which added a
    fake Running row) is deleted.
 3. **Mix Design Water Mass tooltip** reads "W/B = Water mass / Binder mass,
@@ -77,7 +77,7 @@ Install over the existing alpha-4.4, then:
 3. Hydration page with a fly-ash microstructure: the Kinetics column shows
    **Pozzolanic** for CAS2(am). A short run (a day or so) still has CAS2(am)
    well past 5 h (`<name>_Microstructure.csv`).
-4. Operations: Play is greyed out unless the selected run is Paused; pause a
+4. Operations: Play is grayed out unless the selected run is Paused; pause a
    running hydration, click Play, and it resumes.
 5. Mix Design: the Water Mass tooltip reads as in item 3 above.
 
@@ -91,4 +91,4 @@ the alpha-4.4 and earlier pages and tell the video session the version.
 
 | Windows installer | `THAMES-1.0.0-alpha.4.5-win64-setup.exe`, built 2026-11-30 from `8e3d3b67` (backend `bin/` unchanged: 6.0.1, `a27385f6`); 623,618,419 bytes; SHA-256 `8364794375AF6F45CBF3E1FF90D5CCC8EC1555E61AA35C02716D03A933E7F808`; smoke test passed all five items (installed over alpha-4.4) |
 |---|---|
-| macOS zip | (filled in on the Mac) |
+| macOS zip | `THAMES-1.0.0-alpha.4.5-macOS.zip`, built 2026-11-30 from `8e3d3b67` (backend 6.0.1, `a27385f6`); 673,940,480 bytes; SHA-256 `84af9fc0c4ba07b440d5dcbcf3d7634f78717bbdadcccf6481b2cdd430fede09`; bundled backend ran the Ca11mM fixture (exit 0); app launched on a scratch HOME (1.0.0-alpha.4.5, new description and `20261130_01` migration present) |
