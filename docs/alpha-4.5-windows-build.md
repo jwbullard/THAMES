@@ -89,6 +89,6 @@ installer, fill in the Windows size, publish (tag `v1.0.0-alpha.4.5` on
 `main`, prerelease, no backend tag), then add the CAS2(am) Known Limitation to
 the alpha-4.4 and earlier pages and tell the video session the version.
 
-| Windows installer | (fill in: commit built from, size in bytes, SHA-256, smoke-test result) |
+| Windows installer | `THAMES-1.0.0-alpha.4.5-win64-setup.exe`, built 2026-11-30 from `8e3d3b67` (backend `bin/` unchanged: 6.0.1, `a27385f6`); 623,618,419 bytes; SHA-256 `8364794375AF6F45CBF3E1FF90D5CCC8EC1555E61AA35C02716D03A933E7F808`; smoke test passed all five items (installed over alpha-4.4) |
 |---|---|
 | macOS zip | (filled in on the Mac) |
