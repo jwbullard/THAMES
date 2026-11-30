@@ -515,6 +515,16 @@ Full narrative: `docs/session90_summary.md`. Submodule `a27385f` (tagged `v6.0.1
 - **Nov 24, Pause fixed** (`0072e9cf`): broken since alpha-3 (no process handle on hydration ops); now found by operation folder and suspended with psutil (works on Windows too); Stop enabled for paused runs; Delete refuses them. **4.4 assets replaced**, tag force-moved to `cb77a724`. Play/Start button is a VCCTL demo stub (alpha.5).
 - **Next:** 4.4 installed in `~/Applications` (ready for Ep 9); alpha.5 after the series.
 
+
+### Session 91 (Nov 30, 2026): alpha-4.5 — fixes from tutorial Eps 9–10; PUBLISHED
+
+Full narrative: `docs/session91_summary.md`. Super-repo `d99bcf4a`, `8e3d3b67`, `07c3d942` (Jeff, Windows), `d19e0041` + wrap-up (all pushed). Backend unchanged (6.0.1).
+
+- **CAS2(am)/CAS(am) had no default kinetic model** → Thermodynamic → dissolved in hours; shipped ClassF-FlyAsh is 60 % CAS2(am). Now Pozzolanic with CA2S(am) rates, dissolvedUnits 5/4; also added to the impurity table and the "pozzolan" elastic category (were "unknown"). **Changes fly-ash results.**
+- **Play** VCCTL demo stub deleted; Play resumes a paused selection only. **Water Mass tooltip** fixed (binder = all powders). **ClassF-FlyAsh description** "Basic Class F fly ash" (seed + migration `20261130_01`, shipped text only).
+- **Published 2026-11-30** (tag at `d19e0041`); KL added to alpha-3 through 4.4 pages (alpha-2 skipped). 4.5 installed in `~/Applications`; Ep 10 unblocked.
+- **Pitfall:** `git add src/data/database/thames.db` errors on the `src/data` ignore rule and breaks an `&&` chain, though the tracked file still stages.
+
 ---
 
 ## PRIORITY TASKS
