@@ -498,12 +498,13 @@ class OperationsMonitoringPanel(Gtk.Box):
         toolbar = Gtk.Toolbar()
         toolbar.set_style(Gtk.ToolbarStyle.BOTH_HORIZ)
         
-        # Start operation button
+        # Play button: resumes a paused operation. New operations are started
+        # from the Mix Design, Hydration and Elastic Moduli pages.
         self.start_button = Gtk.ToolButton()
         self.start_button.set_icon_name("play")
         set_tool_button_custom_icon(self.start_button, "play", 24)
-        self.start_button.set_label("Start")
-        self.start_button.set_tooltip_text("Launch a new microstructure generation or hydration simulation")
+        self.start_button.set_label("Resume")
+        self.start_button.set_tooltip_text("Resume the selected paused operation")
         self.start_button.connect('clicked', self._on_start_operation_clicked)
         toolbar.insert(self.start_button, -1)
         
@@ -596,14 +597,13 @@ class OperationsMonitoringPanel(Gtk.Box):
                 selected_operation.status == OperationStatus.RUNNING
             ) if has_selection else False
             
-            # Update button sensitivity
-            # Start button: Always enabled
-            self.start_button.set_sensitive(True)
-            
             selected_is_paused = (
                 selected_operation and
                 selected_operation.status == OperationStatus.PAUSED
             ) if has_selection else False
+
+            # Play (Resume) button: enabled only for a paused selection
+            self.start_button.set_sensitive(selected_is_paused)
 
             # Stop and Pause buttons: enabled if selected operation is running
             # or paused (Pause then resumes it; Stop resumes it and stops it)
@@ -3089,9 +3089,14 @@ class OperationsMonitoringPanel(Gtk.Box):
         self.step_progress.set_text("0/0")
     
     def _on_start_operation_clicked(self, button: Gtk.Button) -> None:
-        """Handle start operation button click."""
-        # Show operation selection dialog
-        self._show_start_operation_dialog()
+        """Resume the selected paused operation.
+
+        Operations are started from the Mix Design, Hydration and Elastic
+        Moduli pages; on this page Play only resumes a paused run.
+        """
+        selected_operation = self._get_selected_operation()
+        if selected_operation and selected_operation.status == OperationStatus.PAUSED:
+            self._pause_operation(selected_operation.id)  # toggles PAUSED -> RUNNING
     
     def _on_stop_operation_clicked(self, button: Gtk.Button) -> None:
         """Handle stop operation button click."""
@@ -3738,68 +3743,6 @@ class OperationsMonitoringPanel(Gtk.Box):
                     selected_operations.append(operation)
         
         return selected_operations
-    
-    def _show_start_operation_dialog(self) -> None:
-        """Show dialog to start a new operation."""
-        dialog = Gtk.Dialog(
-            title="Start New Operation",
-            parent=self.main_window,
-            flags=Gtk.DialogFlags.MODAL | Gtk.DialogFlags.DESTROY_WITH_PARENT
-        )
-        dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
-        dialog.add_button("Start", Gtk.ResponseType.OK)
-        
-        content_area = dialog.get_content_area()
-        
-        # Operation type selection
-        type_label = Gtk.Label("Operation Type:")
-        type_label.set_halign(Gtk.Align.START)
-        content_area.pack_start(type_label, False, False, 5)
-        
-        type_combo = Gtk.ComboBoxText()
-        for op_type in OperationType:
-            type_combo.append_text(op_type.value.replace('_', ' ').title())
-        type_combo.set_active(0)
-        content_area.pack_start(type_combo, False, False, 5)
-        
-        # Operation name
-        name_label = Gtk.Label("Operation Name:")
-        name_label.set_halign(Gtk.Align.START)
-        content_area.pack_start(name_label, False, False, 5)
-        
-        name_entry = Gtk.Entry()
-        name_entry.set_text("New Operation")
-        content_area.pack_start(name_entry, False, False, 5)
-        
-        dialog.show_all()
-        
-        response = dialog.run()
-        if response == Gtk.ResponseType.OK:
-            operation_type = list(OperationType)[type_combo.get_active()]
-            operation_name = name_entry.get_text()
-            self._create_sample_operation(operation_name, operation_type)
-        
-        dialog.destroy()
-    
-    def _create_sample_operation(self, name: str, operation_type: OperationType) -> None:
-        """Create a sample operation for demonstration."""
-        self.operation_counter += 1
-        operation_id = f"op_{self.operation_counter:04d}"
-        
-        operation = Operation(
-            id=operation_id,
-            name=name,
-            operation_type=operation_type,
-            status=OperationStatus.RUNNING,
-            start_time=datetime.utcnow(),
-            total_steps=10,
-            completed_steps=0,
-            current_step="Initializing..."
-        )
-        
-        self.operations[operation_id] = operation
-        self._add_log_entry(f"Started operation: {name}")
-        self._update_operations_list()
     
     # Backend executables the UI launches with cwd set to the operation folder.
     _BACKEND_PROCESS_NAMES = {'thames', 'thames.exe', 'micgen', 'micgen.exe'}

@@ -212,6 +212,36 @@ class KineticDefaultsService:
             activationEnergy=40000.0,
             loi=1.3
         ),
+        # CAS2(am) (CaAl2Si2O8, 60 % of the shipped ClassF-FlyAsh) and
+        # CAS(am) (CaAl2SiO6) use CA2S(am)'s rates. Without an entry here a
+        # phase falls to Thermodynamic control and dissolves within hours.
+        # dissolvedUnits = metal cations released per formula unit.
+        "CAS2(am)": PozzolanicKinetics(
+            dissolutionRateConst=2.8e-7,
+            diffusionRateConstEarly=8.33e-7,
+            diffusionRateConstLate=8.33e-7,
+            dissolvedUnits=5,
+            siexp=1.0,
+            dfexp=1.0,
+            dorexp=0.5,
+            ohexp=1.0,
+            sio2=0.987,
+            activationEnergy=40000.0,
+            loi=1.3
+        ),
+        "CAS(am)": PozzolanicKinetics(
+            dissolutionRateConst=2.8e-7,
+            diffusionRateConstEarly=8.33e-7,
+            diffusionRateConstLate=8.33e-7,
+            dissolvedUnits=4,
+            siexp=1.0,
+            dfexp=1.0,
+            dorexp=0.5,
+            ohexp=1.0,
+            sio2=0.987,
+            activationEnergy=40000.0,
+            loi=1.3
+        ),
         "K6A2S(am)": PozzolanicKinetics(
             dissolutionRateConst=8.3e-7,
             diffusionRateConstEarly=8.3e-7,
@@ -333,6 +363,18 @@ class KineticDefaultsService:
             "so3coeff": 0.0
         },
         "CA2S(am)": {
+            "k2ocoeff": 0.0,
+            "na2ocoeff": 0.0,
+            "mgocoeff": 0.001,
+            "so3coeff": 0.0
+        },
+        "CAS2(am)": {
+            "k2ocoeff": 0.0,
+            "na2ocoeff": 0.0,
+            "mgocoeff": 0.001,
+            "so3coeff": 0.0
+        },
+        "CAS(am)": {
             "k2ocoeff": 0.0,
             "na2ocoeff": 0.0,
             "mgocoeff": 0.001,

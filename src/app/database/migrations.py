@@ -662,6 +662,27 @@ class MigrationManager:
             self.logger.error(f"Failed to apply VCCTL measured-PSD migration: {e}")
             raise
 
+    def _apply_classf_flyash_description_migration(self) -> None:
+        """Rename the ClassF-FlyAsh description to "Basic Class F fly ash".
+
+        Only the shipped text is replaced, so a description the user has
+        edited is left alone. Idempotent.
+        """
+        try:
+            self.logger.info("Applying ClassF-FlyAsh description migration...")
+            with self.db_service.get_session() as session:
+                session.execute(text(
+                    "UPDATE material SET description = 'Basic Class F fly ash' "
+                    "WHERE name = 'ClassF-FlyAsh' "
+                    "AND description = 'Mockup of a simple Class F Fly ash'"))
+                session.add(Migration(
+                    version="20261130_01_classf_flyash_description",
+                    name="ClassF-FlyAsh description: Basic Class F fly ash (alpha-4.5)"))
+                session.commit()
+        except Exception as e:
+            self.logger.error(f"Failed to apply ClassF-FlyAsh description migration: {e}")
+            raise
+
     def upgrade_database(self) -> None:
         """Upgrade database to latest version."""
         try:
@@ -705,6 +726,10 @@ class MigrationManager:
                 # Check for VCCTL measured-PSD migration (alpha-4.3)
                 if "20261117_04_vcctl_measured_psd" not in applied_migrations:
                     self._apply_vcctl_measured_psd_migration()
+
+                # ClassF-FlyAsh description (alpha-4.5)
+                if "20261130_01_classf_flyash_description" not in applied_migrations:
+                    self._apply_classf_flyash_description_migration()
 
                 self.logger.info(f"Current version: {version_info['current_version']}")
                 self.logger.info(f"Applied migrations: {version_info['applied_migrations']}")

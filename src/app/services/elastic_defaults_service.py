@@ -168,6 +168,8 @@ class ElasticDefaultsService:
         "Tridymite": "pozzolan",
         "C2AS(am)": "pozzolan",
         "CA2S(am)": "pozzolan",
+        "CAS(am)": "pozzolan",
+        "CAS2(am)": "pozzolan",
         "K6A2S(am)": "pozzolan",
 
         # Iron phases

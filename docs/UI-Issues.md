@@ -63,6 +63,15 @@ Found in the Ep 9 pre-run (`HydrationOf-MyPaste-TP`: MyPaste, Limestone, Thaumas
 
 Ep 9 after 6–7: Section 3 reads the failure reason in the app; Section 6 becomes "Export Logs, attach the zip"; Section 4 (Finder) shrinks to where the data lives.
 
+### alpha.4.5 (before recording Ep 10, Comparing SCMs) — added 2026-11-30
+
+Found while making Eps 9–10. Item 1 changes results, so Ep 10 waits for the release.
+
+1. **CAS2(am) and CAS(am) had no default kinetic model** (`kinetic_defaults_service.py` `POZZOLANIC_DEFAULTS`), so they fell to Thermodynamic control and dissolved within hours (CAS2(am) gone by 5.3 h in `HY-cem151-fa1-1`). The shipped `ClassF-FlyAsh` is 60 % CAS2(am), so every fly-ash run was affected. *In code 2026-11-30:* both use CA2S(am)'s Pozzolanic rates (dissolution 2.8e-7, diffusion 8.33e-7 mol/m²/s, Ea 40 kJ/mol); dissolvedUnits 5 (CAS2) and 4 (CAS), the cations released per formula unit (Jeff's choice). Also added to the impurity table and to the "pozzolan" elastic category (they were "unknown", K 20 / G 10 GPa instead of 36 / 30). Known Limitation for the 4.4 and earlier pages: set CAS2(am) to Pozzolanic by hand.
+2. **Play on the Operations page** was a VCCTL demo stub (a dialog that added a fake Running row). Ep 9 tells viewers not to use it. *In code:* stub deleted; Play is enabled only for a paused selection and resumes it (Pause still toggles).
+3. **Water Mass tooltip said "Binder = Paste = Powder + Water"**, contradicting W/B (binder = all powders). *In code:* tooltip fixed; the unused `_calculate_total_paste_mass`/`_calculate_total_binder_mass` (same wrong definition) deleted.
+4. **ClassF-FlyAsh description** "Mockup of a simple Class F Fly ash" → "Basic Class F fly ash": seed DB, plus migration `20261130_01_classf_flyash_description` that changes only the shipped text.
+
 ### alpha.5 (after the series)
 
 - **Visible in recorded episodes:** Home page wording; stubs (New/Open Project, Import, Export, Normalize, Export Logs, Operations Start); keyboard shortcuts; Results Analysis sub-tab wording; (i) help buttons; "1 files"; all Materials-tab items; Mix Design Total Volume Fraction, W/B tooltip conflict, voxel-budget message, Create Mix disabling, subtitle and VCCTL names, PSD-class warning; page-wide tooltips / "?" icons.

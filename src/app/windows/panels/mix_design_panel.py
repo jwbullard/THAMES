@@ -329,7 +329,7 @@ class MixDesignPanel(Gtk.Box):
         # Water content
         water_label = Gtk.Label("Water Mass (kg):")
         water_label.set_halign(Gtk.Align.END)
-        water_label.set_tooltip_text("Water mass in kg (Binder = Paste = Powder + Water)")
+        water_label.set_tooltip_text("Water mass in kg (W/B = Water mass / Binder mass, where Binder = all powders)")
         water_grid.attach(water_label, 0, 1, 1, 1)
         
         self.water_content_spin = Gtk.SpinButton.new_with_range(0.0, 100000.0, 0.001)
@@ -1457,16 +1457,6 @@ class MixDesignPanel(Gtk.Box):
                     total_powder += row['mass_spin'].get_value()
 
         return total_powder
-    
-    def _calculate_total_paste_mass(self) -> float:
-        """Calculate total paste mass in kg (powder + water). Paste = Binder."""
-        powder_mass = self._calculate_total_powder_mass()
-        water_mass = self.water_content_spin.get_value()
-        return powder_mass + water_mass
-    
-    def _calculate_total_binder_mass(self) -> float:
-        """Calculate total binder mass in kg (powder + water). Binder = Paste."""
-        return self._calculate_total_paste_mass()
     
     def _calculate_powder_specific_gravity(self) -> float:
         """Calculate mass-weighted average specific gravity of all powder components."""
