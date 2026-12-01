@@ -525,6 +525,17 @@ Full narrative: `docs/session91_summary.md`. Super-repo `d99bcf4a`, `8e3d3b67`, 
 - **Published 2026-11-30** (tag at `d19e0041`); KL added to alpha-3 through 4.4 pages (alpha-2 skipped). 4.5 installed in `~/Applications`; Ep 10 unblocked.
 - **Pitfall:** `git add src/data/database/thames.db` errors on the `src/data` ignore rule and breaks an `&&` chain, though the tracked file still stages.
 
+
+### Session 92 (Dec 1, 2026): fly ash in THAMES examined; alpha-4.6 published
+
+Full narrative: `docs/session92_summary.md`. Submodule `cb2e910` (tagged `v6.0.2`); super-repo `15b1aab4`, `3063598d`, `f22ac0ef`, `b6d68b1c`, `41e69dcb` (Jeff, Windows), `3f439bd9` + wrap-up (all pushed).
+
+- **DOR is clinker-only.** The Ep 10 fly-ash deficit (0.73 vs 0.80) came from `setPozzEffectOnPK`: pfk = 0.49 on every clinker PK rate whenever a pozzolan was present. Since all PK terms depend only on D, a constant factor **rescales time** (fly ash at 28 d = plain at 14 d). Unsourced; removed in 6.0.2.
+- **PK f(w/c) bug:** used the phase's own DOR instead of the total (Parrot & Killoh 1984, Lothenbach 2008), accelerating lagging belite/ferrite in low-w/c pastes; fixed, base clamped at 0. **PK is blind to space at late age** (shell term, own D only).
+- **Pozzolanic rate law broken:** Dove-Crerar quartz alkali terms swamp the user constant; slow term zero-order. Provisional glass diffusion constants 8.3e-7 -> 2.0e-9 (~15 % glass at 28 d for 20 % ClassF-FlyAsh). Silica fume effectively inert with defaults. Saved `kinetic_defaults.json` silently overrides changed built-ins (KL 22).
+- **Literature review committed** (`ResearchNotes/`, `Reports/`); Aughenbaugh 2013 / Chancey 2010 LEGS ash: class compositions don't mass-balance; Jeff's NBO/T ranking (C2AS fastest, CAS2 slowest).
+- **alpha-4.6 published 2026-12-01** (tag `3f439bd9`), KL 18-22. Ep 10 DOR: plain 0.779, limestone 0.788, fly ash 0.789. Large DEFERRED set at the end of `docs/DEFERRED.md` (PK replacement goal, SCM Stage 1/2, glass rate law, LEGS, silica fume, PK constants provenance, stale defaults). PK journal paper started in `~/Research/ParrotKillohLimits/`.
+
 ---
 
 ## PRIORITY TASKS
