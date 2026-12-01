@@ -118,4 +118,4 @@ Known Limitations to the earlier pages and tell the video session.
 
 | Windows installer | `THAMES-1.0.0-alpha.4.6-win64-setup.exe`, built 2026-12-01 from `b6d68b1c` (backend rebuilt: 6.0.2, `cb2e9103`); 623,604,547 bytes; SHA-256 `8C3516AA097A4E34F5F7BD27503BE1CACB801600A5FECDF7B8FF90C4A3D96457`. Smoke test passed after renaming the stale `kinetic_defaults.json` (see Known Limitation above): 20 % fly ash 672 h in 630 cycles, CA2S(am) -24.1 %, CAS2(am) -11.7 %, portlandite 0.091; plain ma157 paste 672 h in 587 cycles, clinker DOR 0.801 (Mac reference 0.779; same cement/curing not confirmed) |
 |---|---|
-| macOS zip | (filled in on the Mac) |
+| macOS zip | `THAMES-1.0.0-alpha.4.6-macOS.zip`, built 2026-12-01 from `3063598d` (backend 6.0.2, `cb2e9103`); 673,939,789 bytes; SHA-256 `ec0bc0e0e5d9ab6f50a0ebe1bfba0cb0a695d1ae22728d3c67fd391a2bb07e2b`; bundled backend ran the Ca11mM fixture (exit 0); app launched on a scratch HOME. macOS `kinetic_defaults.json` path confirmed (`~/Library/Application Support/THAMES/preferences/kinetic_defaults.json`); Jeff's Mac copy has no glass entries and the Ep 10 sandbox has none |
