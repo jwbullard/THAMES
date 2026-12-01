@@ -188,8 +188,8 @@ class KineticDefaultsService:
         # Amorphous fly ash glass phases
         "C2AS(am)": PozzolanicKinetics(
             dissolutionRateConst=1.39e-6,
-            diffusionRateConstEarly=8.33e-7,
-            diffusionRateConstLate=8.33e-7,
+            diffusionRateConstEarly=2.0e-9,
+            diffusionRateConstLate=2.0e-9,
             dissolvedUnits=7,
             siexp=1.0,
             dfexp=1.0,
@@ -217,8 +217,9 @@ class KineticDefaultsService:
         # phase falls to Thermodynamic control and dissolves within hours.
         # dissolvedUnits = metal cations released per formula unit.
         #
-        # PROVISIONAL (2026-12-01): the diffusion constants of CA2S(am),
-        # CAS2(am) and CAS(am) were lowered from 8.33e-7 to 2.0e-9 so that a
+        # PROVISIONAL (2026-12-01): the diffusion constants of all five glass
+        # phases (C2AS, CA2S, CAS, CAS2, K6A2S) were lowered from ~8.3e-7 to
+        # 2.0e-9. Calibrated on CAS2(am) + CA2S(am) (the shipped ash) so that a
         # 20 % Class F paste (ClassF-FlyAsh, w/b 0.446, 25 C) reacts ~15 % of
         # its glass by 28 d (literature range ~10-20 %). In PozzolanicModel
         # this term is zero-order (no area, no dependence on remaining
@@ -253,8 +254,8 @@ class KineticDefaultsService:
         ),
         "K6A2S(am)": PozzolanicKinetics(
             dissolutionRateConst=8.3e-7,
-            diffusionRateConstEarly=8.3e-7,
-            diffusionRateConstLate=8.3e-7,
+            diffusionRateConstEarly=2.0e-9,
+            diffusionRateConstLate=2.0e-9,
             dissolvedUnits=9,
             siexp=1.0,
             dfexp=1.0,
