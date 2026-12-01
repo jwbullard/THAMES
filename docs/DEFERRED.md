@@ -2679,3 +2679,58 @@ The timestep limit makes it worse. `computeKineticsBasedMaxTimestep` uses the un
 **Iron and magnesium in the glass.** Use the existing per-phase impurity mechanism (`KineticController.cc` ~2042-2074: K2O, Na2O, MgO as Per, SO3 released with dissolved mass). MgO works today (raise the glass phases' MgO coefficient). Fe2O3 needs a fifth impurity (code `@todo` "Allow any other component to be an impurity"), released as Fe(III) consistent with `commitSolidICTransfer`. Impurities change only what enters solution, not the phase's SI or rate.
 
 **Plan.** Add as a NEW material (e.g. "LEGS Class F fly ash (Chancey 2010)", provenance in the description), not by changing ClassF-FlyAsh (a migration would overwrite user edits and Ep 10 uses ClassF-FlyAsh). Do it after the rate-law fix; with the current zero-order term the composition barely affects the kinetics. Validate against Aughenbaugh's ~16 % glass reacted at 28 d (late-age pore solution) and against paste data.
+
+### SCM effects on clinker kinetics, Stage 1: early delay (time shift) and filler/nucleation acceleration
+
+**Kind:** Research direction (near-term, within Parrot-Killoh; Jeff and Claude, 2026-12-01).
+
+**Context.** alpha-4.6 removed the constant pozzolan multiplier on clinker rates (it stretched the whole curve in time). The literature (report `Reports/PozzolanEffectsOnClinkerHydration.md`, notes `ResearchNotes/PozzolanEffectsOnClinkerHydration/`) shows two effects THAMES now lacks:
+- **Early delay.** Fly ash shifts the main silicate heat peak later with peak height per g clinker nearly unchanged: Class F ~+1.3 h mean at 20 % (7 ashes, -0.15 to +2.3 h, Tanikella & Olek 2017), Langan 2002 +1.7-2.0 h at 20 %, Deschner 2012 +3.5 h at 50 % vs 0 h for quartz of matched fineness; Class C larger and more variable (+0.6 to +5.6 h at 20 %, r = 0.14 with CaO). The delay grows with temperature and w/b. Mechanism unsettled (Al poisoning, strong only at pH <= 12; Ca uptake by ash surfaces; sulfate imbalance). Setting is delayed too.
+- **Filler acceleration.** Extra surface accelerates C-S-H nucleation sub-linearly: doubling total surface with quartz raises the acceleration slope ~20 % (quartz ~1/5 as effective per area as clinker); fly ash and slag behave like quartz; limestone more effective; saturation at 2.5-4x area multiplier (Berodier & Scrivener 2014; Oey 2013; Kumar 2017).
+
+**Proposed design.** (a) Optional per-SCM delay Delta-t applied as a time shift of the clinker PK clock (hold clinker at the start of its curve for Delta-t, then release onto the unchanged curve), never as a rate scale; default 0, provenance recorded; starting values ~0.07 h per % replacement (Class F), ~0.11 h per % (Class C). (b) A sub-linear filler term on the nucleation-growth branch only (K1), area efficiency ~0.2 relative to clinker, saturating at 2.5-4x. (c) Check that dilution is neither double-counted nor missed.
+
+**Why not yet (decided 2026-12-01).** No measured property predicts Delta-t (ash-to-ash scatter ~ mean), the mechanism is unsettled, and a 1-2 h shift is invisible in 28-d DOR plots; shipped as alpha-4.6 Known Limitation 19 instead.
+
+### SCM effects, Stage 2: shared-state chemistry (space competition, sulfate sorption on C-S-H, pore-solution diagnostics)
+
+**Kind:** Research direction (Claude, 2026-12-01, from the literature report).
+
+1. **Space competition.** Verify that pozzolanic products and clinker products compete for the same capillary space in the lattice (literature: at later ages clinker, slag and fly ash reactions are all limited by the lack of water-filled capillary pores).
+2. **Sulfate sorption on C-S-H.** The filler effect raises sulfate demand through sulfate adsorbed on C-S-H, not through SCM alumina (Zunino & Scrivener, abstracts). CemData18's CSHQ holds no sulfate, so THAMES likely predicts sulfate depletion too late in blends; needs adsorption coefficients.
+3. **Pore-solution diagnostics.** Output dissolved Al, pH and SO4 over the first 24 h for blended pastes. If pH stays > 13 in THAMES pastes, the dissolution-poisoning form of aluminum retardation is unlikely to matter and any Al term should act on C-S-H nucleation instead.
+4. **Glass dissolution terms.** Add Ca/(Al+Si) (or NBO/T) and aqueous-Al dependence to the glass rate law (see the Pozzolanic rate-law entry).
+
+### Parrot-Killoh is blind to water and space at late ages
+
+**Kind:** Latent limitation of the clinker kinetic model (Claude, 2026-12-01).
+
+From ~7 d on, every clinker phase in plain, limestone and fly-ash pastes is limited by the PK shell term K3(1 - D)^N3, which depends only on the phase's own D; w/c enters only through f(w/c) <= 1, which can penalize low-w/c pastes but never reward high ones. Evidence (alpha-4.6 backend, Ep 10 pastes at 28 d): alite 0.844 and C3A 0.848 in all three pastes; blends gain only ~1 point (from belite/ferrite escaping f(w/c)), whereas the literature reports clinker DOH in blends 5-15 points above plain paste (Berodier; Narmluk & Nawa 2011). THAMES tracks space and water explicitly in the lattice, but the PK rate does not see them until water runs out. Options: make the shell term depend on water-filled capillary porosity or effective w/c; or move to solution-coupled per-phase kinetics (entry above). Shipped as alpha-4.6 Known Limitation 20. Analysis script and data: `~/Research/ParrotKillohLimits/`.
+
+### Silica fume is not usable in THAMES
+
+**Kind:** Latent bug class / missing physics (Claude, 2026-12-01; shipped as alpha-4.6 Known Limitation 21).
+
+1. **Kinetics.** Sfume uses the broken Pozzolanic rate law (entry above): the zero-order slow term sets the rate. Default constants (dissolution 1e-9, diffusion 1e-9 per s) give an estimated ~1 % reacted by 28 d (inferred from the S55 run `~/tmp/thames-mb-portland-sf15`, 15 % SF, hand-set constant 4e-8: 1.4 % at 1 d, 4 % at 3 d, 10 % at 7 d, 41 % at 28 d, linear). Literature: ~5 % in the first hours, then fast once pH rises at ~12-16 h; 20-80 % by 2 d or later; ~16 % SF consumes nearly all portlandite.
+2. **No early acceleration of clinker.** Real SF accelerates early alite hydration (Thomas 2009: 24-h C3S DOH 0.32 -> 0.55 at 10 %; ~30 % more nucleation sites in a model fit cited by Lothenbach). THAMES has no such term (the removed `pfk` rule could only slow clinker).
+3. **Sub-voxel particles.** SF particles (~0.1-0.2 um) are far below the 1 um voxel; micgen places voxel-sized lumps, so surface area and pore filling are badly wrong. Needs a sub-voxel representation (e.g., a dispersed nucleant/reactant carried by pore or C-S-H voxels) or a calibrated `surfaceAreaMultiplier`.
+4. **What already works.** GEMS can represent SF's chemistry (low Ca/Si C-S-H, alkali uptake, portlandite consumption) once SF actually reacts.
+No shipped material contains SF; users who build one are exposed.
+
+### Provenance of THAMES's Parrot-Killoh constants
+
+**Kind:** Release hygiene / documentation (Claude, 2026-12-01).
+
+THAMES defaults (`kinetic_defaults_service.py`): alite 1.5/0.7/0.05/1.1/3.3, H 2.0; belite 0.5/1.0/0.02/0.7/5.0, H 1.55; C3A 1.0/0.85/0.04/1.0/3.2, H 1.8; C4AF 0.37/0.7/0.02/0.4/3.7, H 1.65 (K1/N1/K2/K3/N3). Parrot & Killoh 1984 Table 1: belite K2 0.006, K3 0.2; C4AF K2 0.015; single critical coefficient 1.333 for all phases. Lothenbach et al. 2008 (CCR 38:848): belite K2 0.02, K3 0.7 (adapted), H 1.8/1.35/1.6/1.45. THAMES's H values are each exactly 0.2 above Lothenbach's, and its ferrite K2 (0.02) matches neither source. Find the origin (later Lothenbach paper? deliberate change?) and document it, with references, in the code and user manual. Also: the PK timestep-estimate functions (`ParrotKillohModel.cc` ~l.393, ~452) do not apply the w/c factor (conservative, harmless).
+
+### "Load from previous" keeps out-of-date kinetic parameters silently
+
+**Kind:** Release hygiene / UX (Claude, 2026-12-01).
+
+A saved hydration config stores the full kinetic parameters of every phase (`kinetic_overrides`), so reloading a run made before alpha-4.6 brings back the old glass constants (8.33e-7) without warning. alpha-4.6 notes tell users to click Reset to Defaults per glass phase. Better: on load, compare each phase's saved parameters with the current defaults and flag (or offer to update) those that differ and were never edited by the user; this needs the config to record which values were user edits.
+
+### Journal paper: limits of Parrot-Killoh outside plain portland cement
+
+**Kind:** Research direction (Jeff, 2026-12-01).
+
+Working folder `~/Research/ParrotKillohLimits/` (`Manuscript/Findings.md`, run data from three code states, analysis script). Findings: (A) a constant multiplier on PK rates rescales time rather than delaying; (B) late-age PK is blind to water and space; (C) the f(w/c) implementation error (phase vs total DOR; even-power base), fixed in 6.0.2; (D) the unsourced THAMES pozzolanic factor as a case study. Parrot & Killoh themselves list "blended pulverised fuel ash" as outside their model's scope. Next: novelty check, systematic numerical experiments (w/c, replacement level, filler vs SCM), comparison with measured per-phase clinker DOH and calorimetry.
