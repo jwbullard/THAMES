@@ -201,8 +201,8 @@ class KineticDefaultsService:
         ),
         "CA2S(am)": PozzolanicKinetics(
             dissolutionRateConst=2.8e-7,
-            diffusionRateConstEarly=8.33e-7,
-            diffusionRateConstLate=8.33e-7,
+            diffusionRateConstEarly=2.0e-9,
+            diffusionRateConstLate=2.0e-9,
             dissolvedUnits=4,
             siexp=1.0,
             dfexp=1.0,
@@ -216,10 +216,19 @@ class KineticDefaultsService:
         # CAS(am) (CaAl2SiO6) use CA2S(am)'s rates. Without an entry here a
         # phase falls to Thermodynamic control and dissolves within hours.
         # dissolvedUnits = metal cations released per formula unit.
+        #
+        # PROVISIONAL (2026-12-01): the diffusion constants of CA2S(am),
+        # CAS2(am) and CAS(am) were lowered from 8.33e-7 to 2.0e-9 so that a
+        # 20 % Class F paste (ClassF-FlyAsh, w/b 0.446, 25 C) reacts ~15 % of
+        # its glass by 28 d (literature range ~10-20 %). In PozzolanicModel
+        # this term is zero-order (no area, no dependence on remaining
+        # glass), so the reaction is linear in time and the calibration holds
+        # only near this replacement level; the dissolution constant is
+        # swamped by hard-coded Dove-Crerar alkali terms. See docs/DEFERRED.md.
         "CAS2(am)": PozzolanicKinetics(
             dissolutionRateConst=2.8e-7,
-            diffusionRateConstEarly=8.33e-7,
-            diffusionRateConstLate=8.33e-7,
+            diffusionRateConstEarly=2.0e-9,
+            diffusionRateConstLate=2.0e-9,
             dissolvedUnits=5,
             siexp=1.0,
             dfexp=1.0,
@@ -231,8 +240,8 @@ class KineticDefaultsService:
         ),
         "CAS(am)": PozzolanicKinetics(
             dissolutionRateConst=2.8e-7,
-            diffusionRateConstEarly=8.33e-7,
-            diffusionRateConstLate=8.33e-7,
+            diffusionRateConstEarly=2.0e-9,
+            diffusionRateConstLate=2.0e-9,
             dissolvedUnits=4,
             siexp=1.0,
             dfexp=1.0,

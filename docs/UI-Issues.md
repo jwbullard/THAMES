@@ -72,6 +72,14 @@ Found while making Eps 9–10. Item 1 changes results, so Ep 10 waits for the re
 3. **Water Mass tooltip said "Binder = Paste = Powder + Water"**, contradicting W/B (binder = all powders). *In code:* tooltip fixed; the unused `_calculate_total_paste_mass`/`_calculate_total_binder_mass` (same wrong definition) deleted.
 4. **ClassF-FlyAsh description** "Mockup of a simple Class F Fly ash" → "Basic Class F fly ash": seed DB, plus migration `20261130_01_classf_flyash_description` that changes only the shipped text.
 
+### alpha.4.6 (before recording Ep 10) — added 2026-12-01
+
+Found while checking Ep 10's three pastes (plain, 10 % limestone, 20 % Class F fly ash). Changes results for fly-ash pastes and, slightly, for plain pastes.
+
+1. *(backend 6.0.2)* A "pozzolanic effect" factor multiplied every clinker Parrot-Killoh rate by 0.49 whenever fly ash was present, which stretched the clinker curve in time (28-d clinker DOR 0.729 vs 0.798 plain). Removed (`setPozzEffectOnPK`, `pfk`).
+2. *(backend 6.0.2)* The PK water/space factor used each phase's own DOR instead of the total, accelerating belite and ferrite in low-w/c pastes; now uses the total (Parrot & Killoh 1984). Plain-paste 28-d clinker DOR 0.798 → 0.779; blends now ≥ plain.
+3. *(UI defaults)* Fly-ash glass reacted 87 % by 28 d and consumed all portlandite in ~2 d. Glass "diffusion" constants for CA2S(am), CAS2(am), CAS(am) lowered 8.33e-7 → 2.0e-9: ~15 % glass reacted at 28 d for 20 % ClassF-FlyAsh. Provisional; see `docs/DEFERRED.md` (Pozzolanic glass rate law).
+
 ### alpha.5 (after the series)
 
 - **Visible in recorded episodes:** Home page wording; stubs (New/Open Project, Import, Export, Normalize, Export Logs, Operations Start); keyboard shortcuts; Results Analysis sub-tab wording; (i) help buttons; "1 files"; all Materials-tab items; Mix Design Total Volume Fraction, W/B tooltip conflict, voxel-budget message, Create Mix disabling, subtitle and VCCTL names, PSD-class warning; page-wide tooltips / "?" icons.
