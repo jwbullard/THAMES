@@ -536,6 +536,12 @@ Full narrative: `docs/session92_summary.md`. Submodule `cb2e910` (tagged `v6.0.2
 - **Literature review committed** (`ResearchNotes/`, `Reports/`); Aughenbaugh 2013 / Chancey 2010 LEGS ash: class compositions don't mass-balance; Jeff's NBO/T ranking (C2AS fastest, CAS2 slowest).
 - **alpha-4.6 published 2026-12-01** (tag `3f439bd9`), KL 18-22. Ep 10 DOR: plain 0.779, limestone 0.788, fly ash 0.789. Large DEFERRED set at the end of `docs/DEFERRED.md` (PK replacement goal, SCM Stage 1/2, glass rate law, LEGS, silica fume, PK constants provenance, stale defaults). PK journal paper started in `~/Research/ParrotKillohLimits/`.
 
+### Session 93 (Dec 3, 2026): three UI issues recorded
+
+Full narrative: `docs/session93_summary.md`. Commit `d6ced36d` + wrap-up (pushed). No code changed.
+
+- Filed in `docs/UI-Issues.md` (alpha.5): Clear All must keep starting-microstructure phases enabled; Results Type column Mix / Hydration / Mechanical from the stored operation type, and the Elastic Moduli tab renamed Mechanical Properties; C-S-H gel porosity basis stated in Data Plots labels.
+
 ---
 
 ## PRIORITY TASKS
