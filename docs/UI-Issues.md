@@ -113,6 +113,16 @@ Found while checking Ep 10's three pastes (plain, 10 % limestone, 20 % Class F f
    - The tooltip should say that sphericity gives a lower bound. Real Blaine values are typically higher, roughly ×1.5–2 for cement.
    - Also add the m²/kg unit label (the missing label is already listed under "Mix Design tab").
 5. **Materials page: PSD shows "Log-Normal" but the Rosin-Rammler parameters.** Already in `docs/DEFERRED.md` (identified 2026-10-23, still open, with a proposed fix). Jeff re-confirmed it 2026-12-07: only the first display is wrong, and choosing any model from the dropdown fixes it. Schedule it for 4.7.
+6. **Results → Data Plots: curve colors change when a variable is added (Jeff, 2026-12-07).**
+   - Jeff's example: plot Calcite alone and it is blue. Add Portlandite and replot: Calcite turns light blue and Portlandite gets the blue. A curve should keep its color as others are added or removed.
+   - Code reading (`hydration_results_viewer.py`):
+     - `:1485` and `:1499` give a color by the variable's **position among the selected variables** (`colors[i]`).
+     - `_get_color_palette` (`:1851`) **spreads the palette over the selection count**: `cmap(i / (n-1))`. For a qualitative map such as tab10, the colors therefore depend on how many variables are selected. With two variables it takes tab10's first and last colors (blue and cyan), not the first two.
+     - So any change to the selection can recolor every curve.
+     - The exact swap Jeff saw (Calcite getting the lighter color) wasn't reproduced. List order would predict the opposite, so check it in the app.
+   - **Fix:** give each variable a fixed color for the whole viewer session. Either key it by the variable's index in the full variable list, or keep a dict that assigns the next free color the first time a variable is plotted.
+     - For qualitative maps, use `cmap.colors[k % N]` rather than sampling across the map.
+     - Comparison runs already differ by line style, so they keep the variable's color.
 
 ### alpha.5 (after the series)
 
