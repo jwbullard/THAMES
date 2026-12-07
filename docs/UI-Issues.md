@@ -80,6 +80,40 @@ Found while checking Ep 10's three pastes (plain, 10 % limestone, 20 % Class F f
 2. *(backend 6.0.2)* The PK water/space factor used each phase's own DOR instead of the total, accelerating belite and ferrite in low-w/c pastes; now uses the total (Parrot & Killoh 1984). Plain-paste 28-d clinker DOR 0.798 → 0.779; blends now ≥ plain.
 3. *(UI defaults)* Fly-ash glass reacted 87 % by 28 d and consumed all portlandite in ~2 d. Glass "diffusion" constants for CA2S(am), CAS2(am), CAS(am) lowered 8.33e-7 → 2.0e-9: ~15 % glass reacted at 28 d for 20 % ClassF-FlyAsh. Provisional; see `docs/DEFERRED.md` (Pozzolanic glass rate law).
 
+### alpha.4.7 (raised while making Ep 11) — added 2026-12-07
+
+1. **`C3(AF)S0.84H` is labeled C-A-S-H, but it is siliceous hydrogarnet.** `hydration_products_service.py:605-615`: display name "C-A-S-H (Al-substituted)", description "Al-substituted C-S-H", category `CALCIUM_SILICATE_HYDRATE`, suggested for Pozzolanic; `phase_color_service.py:69` comments it "C-S-H variant".
+   - In the DCH (`Data/thames-dch.dat`; Cemdata18), phase `C3(AF)S0.84H` has two DCs: `C3AFS0.84H4.32` and `C3FS0.84H4.32`. It is the Al–Fe siliceous hydrogarnet solid solution. C-S-H is `CSHQ` (JenD, JenH, TobD, TobH, KSiOH, NaSiOH), which carries no Al. **No C-A-S-H phase exists in the current DCH.**
+   - **Fix:**
+     - Display name, e.g. "Siliceous hydrogarnet (Al-Fe)".
+     - Description: "Al–Fe siliceous hydrogarnet solid solution, C3AFS0.84H4.32–C3FS0.84H4.32 (Cemdata18)".
+     - Category: hydrogarnet rather than C-S-H.
+     - Color comment.
+   - **Decide (Jeff):** whether it stays on the Pozzolanic suggested list once it isn't presented as C-A-S-H.
+   - Neighbors are already right: `C3FS0.84H4.32` "Fe-siliceous hydrogarnet" and `C3FS1.34H3.32` "Fe-siliceous hydrogarnet (high Si)".
+   - The display name shows in the Hydration product list in nearly every recorded episode. Ep 10 says on camera (10:30) that Pozzolanic activates "the calcium aluminosilicate hydrate gel phase". The Ep 10 fly ash run formed 0.036 volume fraction of it.
+   - **Also:** add a Known Limitation / correction to the alpha-4.x release pages: "the product listed as 'C-A-S-H (Al-substituted)' is siliceous hydrogarnet; renamed in alpha.4.7".
+2. **Pencil kinetics carry over to the next run in the same session (observed 2026-12-04).**
+   - Jeff set Standard kinetics for Calcite, then Portlandite, with the pencil (Configure Phase) in dry-run hydrations of single-mineral suspensions. In the same session he did Load from previous → `HydrationOf-MyPLCPaste-90d` for four MyPaste runs.
+   - Result: all four `*_hydration_config.json` files had `kinetic_overrides` for Calcite (Standard, 2.5e-7, Ea 35000) and Portlandite (Standard, 4e-4, Ea 14000). The source run has neither.
+   - `kinetic_defaults.json` does not exist in the sandbox, so this is not the Edit Kinetics persistent default.
+   - Runs were about 10× slower; rerunning in a fresh session gave clean configs.
+   - Likely cause: the panel's override dict is merged into, not replaced, on Load from previous and on mix change. **Not traced in the code.**
+   - **Required:** Load from previous gives exactly the loaded run's kinetics. A new mix starts from defaults plus saved user defaults only.
+3. **Load from previous doesn't restore the Adaptive Time Stepping section as entered (Jeff, 2026-12-07).**
+   - Jeff's report: neither the values nor the time units come back.
+   - Code reading (`thames_hydration_panel.py:2031-2060`): the config stores `dt_initial` and `dt_max` in hours only, with no units. On load, the code forces the unit combos to seconds and hours and converts the values.
+   - So the units are certainly lost. A value entered as 0.5 min comes back as 30 s.
+   - **Not checked:** whether the unit-combo `changed` handlers then rescale the values a second time, which would explain wrong values as well.
+   - **Fix:** save the displayed value and unit with each field in the hydration config, keeping hours for the backend, and restore both. Check that the handlers don't convert again during restore.
+4. **Materials page: estimate specific surface area from the PSD (Jeff, 2026-12-07).**
+   - Next to Specific Surface Area, add an "Estimate from PSD" button that assumes spherical particles.
+   - For each size class with diameter d_i and mass fraction w_i: SSA = (6 / ρ) · Σ w_i / d_i, with ρ = specific gravity × 1000 kg/m³. With d in m, this gives m²/kg.
+   - Works for each PSD mode, using the discretized classes that micgen receives.
+   - The tooltip should say that sphericity gives a lower bound. Real Blaine values are typically higher, roughly ×1.5–2 for cement.
+   - Also add the m²/kg unit label (the missing label is already listed under "Mix Design tab").
+5. **Materials page: PSD shows "Log-Normal" but the Rosin-Rammler parameters.** Already in `docs/DEFERRED.md` (identified 2026-10-23, still open, with a proposed fix). Jeff re-confirmed it 2026-12-07: only the first display is wrong, and choosing any model from the dropdown fixes it. Schedule it for 4.7.
+
 ### alpha.5 (after the series)
 
 - **Visible in recorded episodes:** Home page wording; stubs (New/Open Project, Import, Export, Normalize, Export Logs, Operations Start); keyboard shortcuts; Results Analysis sub-tab wording; (i) help buttons; "1 files"; all Materials-tab items; Mix Design Total Volume Fraction, W/B tooltip conflict, voxel-budget message, Create Mix disabling, subtitle and VCCTL names, PSD-class warning; page-wide tooltips / "?" icons.
