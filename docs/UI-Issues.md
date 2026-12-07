@@ -123,6 +123,13 @@ Found while checking Ep 10's three pastes (plain, 10 % limestone, 20 % Class F f
    - **Fix:** give each variable a fixed color for the whole viewer session. Either key it by the variable's index in the full variable list, or keep a dict that assigns the next free color the first time a variable is plotted.
      - For qualitative maps, use `cmap.colors[k % N]` rather than sampling across the map.
      - Comparison runs already differ by line style, so they keep the variable's color.
+7. **Solution Chemistry: total dissolved concentration of each element (Jeff, 2026-12-07).**
+   - **Want:** variables such as "Total Ca", "Total Si", "Total Al", "Total S" and so on in the Solution Chemistry list. Spectroscopy (ICP-OES/MS) measures element totals, not species, so these are what can be compared directly with experiment.
+   - **Data available:** `Result/<op>_Solution.csv` holds the molality (mol/kg water) of every aqueous DC (`Controller.cc:2775`, `Get_cDC`). The formula matrix for each DC is the `<A>` block of the DCH file (`Data/thames-dch.dat`, line 113; also in each operation folder).
+   - **UI approach:** for element e, total_e = Σ_j a_ej · m_j over the aqueous DCs j. Read a_ej from the DCH's `<A>` block, not by parsing names: names such as `Fe2(OH)2+4` and `Ca(SO4)@` are error-prone. Units are mol/kg water. Optionally offer mmol/L or mg/L, but say what is assumed (solution density, kg water vs L solution).
+   - **Which elements:** those in the system's IC list except H, O and charge (`Zz`). Leave H and O out because water dominates them; offer pH separately, as now. Hide elements that are zero throughout the run.
+   - **Alternative:** the backend can write the aqueous phase's elemental composition directly from GEMS (the node's per-phase bulk composition, `bPS`) as a new `SolutionElements.csv`. That avoids reading the DCH in the UI and always matches the thermodynamic data the run used. Either way, check that Σ matches `icmoles.csv` minus the solids for one time step.
+   - Put the totals at the top of the list or in their own group, so they aren't lost among about 80 species.
 
 ### alpha.5 (after the series)
 
