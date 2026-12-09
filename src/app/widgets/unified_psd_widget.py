@@ -141,8 +141,21 @@ class UnifiedPSDWidget(Gtk.Box):
         custom_label.set_markup("<i>Custom discrete points will be shown in the table below.</i>")
         custom_box.pack_start(custom_label, False, False, 0)
         self.parameter_stack.add_named(custom_box, "custom")
-        
+
+        # GTK3 ignores set_visible_child_name for a child that is not shown
+        # yet, so a mode chosen before the dialog appears left the stack on
+        # its first child (Rosin-Rammler) while the combo said otherwise.
+        # Re-apply the combo's choice whenever the stack is mapped.
+        self.parameter_stack.connect('map', self._sync_stack_to_mode)
+
         parent.pack_start(self.parameter_stack, False, False, 0)
+
+    def _sync_stack_to_mode(self, *_args) -> None:
+        """Show the parameter panel for the mode the combo shows."""
+        mode = self.mode_combo.get_active_id() if self.mode_combo else None
+        if mode and self.parameter_stack.get_child_by_name(mode):
+            self.parameter_stack.set_visible_child_full(
+                mode, Gtk.StackTransitionType.NONE)
     
     def _create_rosin_rammler_params(self):
         """Create Rosin-Rammler parameter inputs."""

@@ -921,7 +921,8 @@ class HydrationProductSelectorWidget(Gtk.Box):
     # Microstructure Phases API
     # =========================================================================
 
-    def set_microstructure_phases(self, phases: List[str]) -> None:
+    def set_microstructure_phases(self, phases: List[str],
+                                  reset_kinetics: bool = True) -> None:
         """
         Set the phases from the input microstructure.
 
@@ -930,8 +931,17 @@ class HydrationProductSelectorWidget(Gtk.Box):
 
         Args:
             phases: List of GEMS phase names from the microstructure
+            reset_kinetics: Start every phase's kinetics from the defaults
+                (built-in plus saved user defaults), discarding pencil edits
+                made for an earlier run. Pass False while Load from previous
+                restores the microstructure, so the loaded kinetics stand.
         """
         self.microstructure_phases = set(phases)
+
+        # Through alpha-4.6 this dict was never cleared, so pencil edits from
+        # one run leaked into later runs in the same session.
+        if reset_kinetics:
+            self.kinetic_configurations.clear()
 
         # Initialize kinetic configurations with defaults for microstructure phases
         for phase_name in phases:
@@ -966,6 +976,23 @@ class HydrationProductSelectorWidget(Gtk.Box):
     # =========================================================================
     # Kinetics Configuration API
     # =========================================================================
+
+    def replace_kinetic_configurations(
+            self, kinetics: Dict[str, Dict[str, Any]]) -> None:
+        """
+        Replace all kinetic configurations with exactly the given ones.
+
+        Used by Load from previous, which must reproduce the loaded run's
+        kinetics with nothing carried over from earlier runs in the session.
+
+        Args:
+            kinetics: Dict mapping GEMS name to kinetic parameters
+        """
+        self.kinetic_configurations = {
+            name: dict(params) for name, params in kinetics.items()}
+        self._populate_product_tree()
+        self._apply_selections_to_store()
+        self._update_count_label()
 
     def get_kinetic_configuration(self, gems_name: str) -> Optional[Dict[str, Any]]:
         """

@@ -41,6 +41,8 @@ except ImportError as e:
     import traceback
     traceback.print_exc()
 
+from app.utils.solution_element_totals import add_element_totals, find_dch_file
+
 # Import phase color service for THAMES dynamic phase mappings
 try:
     from app.services.phase_color_service import PhaseColorService
@@ -87,6 +89,11 @@ class HydrationResultsViewer(Gtk.Dialog):
         # Time-series data (3D viewer)
         self.microstructure_files: List[Tuple[float, str]] = []  # (time_hours, filepath)
         self.current_time_index = 0
+
+        # Data Plots: each variable keeps one color slot for the life of the
+        # viewer, assigned the first time it is plotted, so adding or
+        # removing a variable never recolors the others.
+        self._variable_color_slots: Dict[str, int] = {}
 
         # Cache colors to avoid re-reading CSV file every time
         self.cached_phase_mapping = None
@@ -1350,7 +1357,8 @@ class HydrationResultsViewer(Gtk.Dialog):
     def _load_csv_data(self, filepath: Path) -> None:
         """Load CSV data and populate the variables list."""
         try:
-            self.current_csv_data = pd.read_csv(filepath, comment='#')
+            self.current_csv_data = self._with_element_totals(
+                pd.read_csv(filepath, comment='#'), filepath)
             columns = list(self.current_csv_data.columns)
 
             # Clear and populate variables list
@@ -1383,6 +1391,27 @@ class HydrationResultsViewer(Gtk.Dialog):
         except Exception as e:
             self.logger.error(f"Error loading CSV data from {filepath}: {e}")
             self._show_plot_error(f"Failed to load data: {e}")
+
+    def _with_element_totals(self, df: pd.DataFrame, csv_path: Path) -> pd.DataFrame:
+        """For Solution.csv, add "Total X" element columns (mol/kg water).
+
+        Uses the GEMS DCH file in the operation folder (the Result/ folder's
+        parent). Any other file, or a run without a DCH, is returned as is.
+        """
+        if not csv_path.name.endswith("Solution.csv"):
+            return df
+        op_dir = csv_path.parent.parent if csv_path.parent.name == "Result" else csv_path.parent
+        dch = find_dch_file(op_dir)
+        if dch is None:
+            self.logger.info(f"No DCH file in {op_dir}; element totals not shown")
+            return df
+        time_col = next((c for c in df.columns
+                         if c.lower() in ['time(h)', 'time', 'time_h', 'time_hours']), None)
+        try:
+            return add_element_totals(df, dch, time_col)
+        except Exception as e:
+            self.logger.warning(f"Could not compute element totals from {dch}: {e}")
+            return df
 
     def _on_plot_variable_toggled(self, renderer, path) -> None:
         """Handle variable checkbox toggle."""
@@ -1480,9 +1509,10 @@ class HydrationResultsViewer(Gtk.Dialog):
             num_comparison_sims = len(self.comparison_data)
             has_comparisons = num_comparison_sims > 0
 
-            # Calculate colors - need more colors if comparing multiple simulations
-            total_lines = len(selected_vars) * (1 + num_comparison_sims)
-            colors = self._get_color_palette(color_scheme, len(selected_vars))
+            # One fixed color per variable; comparison runs differ by line
+            # style and keep the variable's color.
+            colors = [self._color_for_variable(var, color_scheme)
+                      for var in selected_vars]
 
             # Line styles for different simulations
             line_styles = ['-', '--', '-.', ':', (0, (3, 1, 1, 1)), (0, (5, 2))]
@@ -1719,7 +1749,8 @@ class HydrationResultsViewer(Gtk.Dialog):
                 if csv_files:
                     csv_path = csv_files[0]
                     try:
-                        df = pd.read_csv(csv_path, comment='#')
+                        df = self._with_element_totals(
+                            pd.read_csv(csv_path, comment='#'), csv_path)
                         self.comparison_data[op_name][display_name] = df
                         self.logger.info(f"Loaded {display_name} from {op_name}")
                     except Exception as e:
@@ -1833,8 +1864,21 @@ class HydrationResultsViewer(Gtk.Dialog):
             self.logger.error(f"Error exporting plot: {e}")
             self._show_plot_error(f"Failed to export plot: {e}")
 
-    def _get_color_palette(self, scheme_name: str, num_colors: int) -> List:
-        """Get a color palette based on the selected scheme."""
+    def _color_for_variable(self, var: str, scheme_name: str):
+        """Color of a variable's curve: fixed for the viewer's lifetime.
+
+        Through alpha-4.6 the color came from the variable's position in the
+        selection and the palette was spread over the selection count, so
+        adding a variable recolored every curve. Qualitative palettes are
+        indexed by slot, not sampled across the map.
+        """
+        if var not in self._variable_color_slots:
+            self._variable_color_slots[var] = len(self._variable_color_slots)
+        slot = self._variable_color_slots[var]
+
+        if scheme_name == "Single Color":
+            return (0.2, 0.4, 0.8, 1.0)
+
         scheme_map = {
             "Tab10 (Default)": plt.cm.tab10,
             "Set1": plt.cm.Set1,
@@ -1843,12 +1887,9 @@ class HydrationResultsViewer(Gtk.Dialog):
             "Pastel1": plt.cm.Pastel1,
         }
 
-        if scheme_name == "Single Color":
-            # Return a single blue color repeated
-            return [(0.2, 0.4, 0.8, 1.0)] * num_colors
-
         cmap = scheme_map.get(scheme_name, plt.cm.tab10)
-        return [cmap(i / max(num_colors - 1, 1)) for i in range(num_colors)]
+        palette = cmap.colors
+        return palette[slot % len(palette)]
 
     def _parse_range(self, min_entry: Gtk.Entry, max_entry: Gtk.Entry) -> Tuple[Optional[float], Optional[float]]:
         """Parse min/max range from entry widgets."""

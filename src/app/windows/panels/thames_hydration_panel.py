@@ -85,6 +85,9 @@ class THAMESHydrationPanel(Gtk.Box):
         self.current_config: Optional[HydrationInputConfig] = None
         self.simulation_running = False
         self.progress_timeout_id = None
+        # True while Load from previous applies a config and restores its
+        # microstructure; the restore must not reset the loaded kinetics.
+        self._loading_operation = False
 
         # Setup UI
         self._setup_ui()
@@ -1325,7 +1328,9 @@ class THAMESHydrationPanel(Gtk.Box):
                 )
 
                 # Load phases into the product selector
-                self.product_selector.set_microstructure_phases(microstructure_phases)
+                self.product_selector.set_microstructure_phases(
+                    microstructure_phases,
+                    reset_kinetics=not self._loading_operation)
                 self._log_message(f"Loaded {num_phases} microstructure phases")
             else:
                 # No phase mapping - clear microstructure phases
@@ -1532,6 +1537,10 @@ class THAMESHydrationPanel(Gtk.Box):
             'dt_max': self._convert_to_hours(
                 self.adaptive_dt_max_spin.get_value(), dt_max_unit
             ),
+            # Display units, so Load from previous shows the fields as they
+            # were entered. The backend reads only the values in hours.
+            'dt_initial_unit': dt_init_unit,
+            'dt_max_unit': dt_max_unit,
             'growth_factor': self.adaptive_growth_spin.get_value(),
             'shrink_factor': self.adaptive_shrink_spin.get_value(),
             'successes_for_growth': int(self.adaptive_successes_spin.get_value()),
@@ -1874,13 +1883,17 @@ class THAMESHydrationPanel(Gtk.Box):
         """Load a hydration config file and populate the UI."""
         try:
             config = self.hydration_input_service.load_hydration_config(config_path)
-            self._load_hydration_config(config, operation_name)
-            # Restore the microstructure that was used for this operation.
-            # Passes config_path.parent as the operation directory so the
-            # loader can fall back to parsing input.in for legacy configs.
-            restored = self._restore_microstructure_for_loaded_op(
-                config, config_path.parent
-            )
+            self._loading_operation = True
+            try:
+                self._load_hydration_config(config, operation_name)
+                # Restore the microstructure that was used for this operation.
+                # Passes config_path.parent as the operation directory so the
+                # loader can fall back to parsing input.in for legacy configs.
+                restored = self._restore_microstructure_for_loaded_op(
+                    config, config_path.parent
+                )
+            finally:
+                self._loading_operation = False
             self._log_message(f"Loaded configuration from: {operation_name}")
             if restored:
                 self._log_message(
@@ -2022,11 +2035,10 @@ class THAMESHydrationPanel(Gtk.Box):
                     gems_name, prod_config
                 )
 
-        if config.kinetic_overrides:
-            for phase_name, kinetics in config.kinetic_overrides.items():
-                self.product_selector.set_kinetic_configuration(
-                    phase_name, kinetics
-                )
+        # Exactly the loaded run's kinetics: nothing from earlier runs in
+        # this session may survive (pencil edits used to leak through here).
+        self.product_selector.replace_kinetic_configurations(
+            config.kinetic_overrides or {})
 
         # Adaptive time stepping
         adaptive = config.adaptive_stepping
@@ -2035,14 +2047,21 @@ class THAMESHydrationPanel(Gtk.Box):
                 adaptive.get("enabled", True)
             )
 
-            # dt_initial: stored in hours, display in seconds
-            dt_init_hours = adaptive.get("dt_initial", 0.001)
-            self.adaptive_dt_initial_unit_combo.set_active_id("s")
-            self.adaptive_dt_initial_spin.set_value(dt_init_hours * 3600.0)
-
-            # dt_max: stored in hours, display in hours
-            self.adaptive_dt_max_unit_combo.set_active_id("hr")
-            self.adaptive_dt_max_spin.set_value(adaptive.get("dt_max", 4.0))
+            # Values are stored in hours, with the unit they were entered in
+            # (configs before alpha-4.7 have no unit: seconds and hours).
+            # Set the unit first: its handler resets the value to that
+            # unit's default, so the value must come after it.
+            per_hour = {"s": 3600.0, "min": 60.0, "hr": 1.0}
+            for combo, spin, key, legacy_unit, default_hours in (
+                    (self.adaptive_dt_initial_unit_combo,
+                     self.adaptive_dt_initial_spin, "dt_initial", "s", 0.001),
+                    (self.adaptive_dt_max_unit_combo,
+                     self.adaptive_dt_max_spin, "dt_max", "hr", 4.0)):
+                unit = adaptive.get(f"{key}_unit", legacy_unit)
+                if unit not in per_hour:
+                    unit = legacy_unit
+                combo.set_active_id(unit)
+                spin.set_value(adaptive.get(key, default_hours) * per_hour[unit])
 
             self.adaptive_growth_spin.set_value(
                 adaptive.get("growth_factor", 1.5)

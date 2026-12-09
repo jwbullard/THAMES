@@ -66,7 +66,7 @@ PHASE_COLORS: Dict[str, str] = {
 
     # ----- C-S-H Phases -----
     "CSHQ": "#F5DEB3",           # Wheat (from VCCTL CSH: 245,222,179)
-    "C3(AF)S0.84H": "#E8D4A0",   # Tan (C-S-H variant)
+    "C3(AF)S0.84H": "#E8D4A0",   # Tan (siliceous hydrogarnet, Al-Fe)
     "MSH": "#D4C4A0",            # Tan/brown (Mg-Si-H)
 
     # ----- AFt Phases (Ettringite family) -----

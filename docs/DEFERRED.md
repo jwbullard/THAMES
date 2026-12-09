@@ -2504,6 +2504,8 @@ So THAMES leaves ragged, fragmented remnant grains where real grains dissolve as
 
 **Kind:** Latent bug class (GTK3 Stack set before its children are shown).
 
+**LANDED 2026-12-09 (alpha.4.7, Jeff-tested).** `UnifiedPSDWidget._sync_stack_to_mode` re-applies the combo's mode when the stack is mapped.
+
 **Identified:** 2026-10-23 (Jeff, Materials page)
 
 **Symptom.** Expanding the Particle Size Distribution section of the material dialog shows "Log-Normal" in the type dropdown, but the parameter fields shown are the Rosin-Rammler ones. The displayed parameters should match the selected type.
@@ -2746,3 +2748,13 @@ Working folder `~/Research/ParrotKillohLimits/` (`Manuscript/Findings.md`, run d
 **Kind:** Release hygiene / latent bug class (found in the alpha-4.6 Windows smoke test, 2026-12-01; alpha-4.6 Known Limitation 22).
 
 `KineticDefaultsService.get_kinetics_for_phase` and `get_kinetic_type` read the user's `preferences/kinetic_defaults.json` before the built-in defaults, and **Reset to Defaults** in the kinetics editor calls the same lookup. So when a release changes a calibrated built-in default (alpha-4.6: fly-ash glass diffusion constants 8.33e-7 -> 2.0e-9), anyone who ever saved a value for that phase keeps the old one with no warning, and Reset to Defaults restores the old one too. Jeff's Windows machine had a file from 2026-08-24 with CA2S(am) at 8.33e-7 and CAS2(am)/Quartz at other values; the first 4.6 fly-ash smoke test used them (CA2S(am) gone by ~40 h). Fix: version the saved defaults (store the app version and the built-in value each entry overrode); on load, when a built-in default has changed since the entry was saved, tell the user and offer to keep or replace it; give Reset to Defaults a "built-in" option distinct from "my saved defaults". Related: the "Load from previous" entry above (saved operation configs carry stale constants the same way).
+
+### Temperature does not affect C-S-H gel density or interhydrate porosity (no "crossover effect")
+
+**Kind:** Missing physics / research direction (Jeff and Claude, 2026-12-03; came up planning tutorial Ep 11, temperature effects).
+
+Temperature enters THAMES in three places only: Arrhenius scaling of the kinetic rates (`KineticController.cc` ~l.278, 349), GEMS equilibrium and standard molar volumes at the run temperature (`ChemicalSystem.cc` ~l.964–981, 2341), and the Kelvin RH/capillary tension (`Controller.cc` ~l.813, `ChemicalSystem.cc` ~l.4610). The C-S-H gel porosity does not depend on it. `densifiedGelPorosity` (`GelDensificationParameters.h` ~l.106, called from `ChemicalSystem::calcMicroPhasePorosity` ~l.2473) takes psi, the GEMS solid density, the water density and fixed constants (a 0.901, b 0.411, rhoSolid 2.604, regime boundaries 0.942 / 0.426), all fitted at room temperature (Konigsberger 2016; Allen 2007). The CSHQ pore-size distribution is a fixed input from the UI. So temperature reaches the gel structure only indirectly, through small changes in GEMS molar volumes and C-S-H composition.
+
+**Consequence.** A paste cured hotter hydrates faster but builds the same gel, so THAMES cannot reproduce the crossover effect: high early-age temperature gives denser C-S-H around the clinker, coarser and more connected capillary porosity, and lower later-age hydration and strength (Verbeck & Helmuth 1968; Kjellsen and co-workers; Gallucci, Zhang & Scrivener 2013, CCR, on temperature and C-S-H density). The Parrot–Killoh shell term K3(1 − D)^N3 is also blind to it (see "Parrot-Killoh is blind to water and space at late ages" above). Results at 40 °C and above should be read as rate effects plus equilibrium phase changes (e.g., ettringite → monosulfate, carboaluminate stability, hydrogarnet), not as microstructure predictions.
+
+**Options.** (1) Make the gel-density target temperature-dependent: a T-dependent a, b or rhoSolid fitted to C-S-H density vs curing temperature data. (2) Couple the PK shell term (or its successor) to the local gel density, so denser inner product slows late-age clinker reaction. (3) At minimum, add a Known Limitation and say it in the user manual's temperature section. Related: there is no time-varying temperature in the live UI (single isothermal **Temperature (°C)**); the old `TemperatureProfileDialog` in `windows/panels/hydration_panel.py` and the `temperature_profiles` table are unused, and the backend reads one scalar `environment.temperature`. A steam-curing cycle therefore can't be simulated yet, which is where the crossover effect matters most.

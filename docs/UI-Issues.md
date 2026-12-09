@@ -82,7 +82,7 @@ Found while checking Ep 10's three pastes (plain, 10 % limestone, 20 % Class F f
 
 ### alpha.4.7 (raised while making Ep 11) — added 2026-12-07
 
-1. **`C3(AF)S0.84H` is labeled C-A-S-H, but it is siliceous hydrogarnet.** `hydration_products_service.py:605-615`: display name "C-A-S-H (Al-substituted)", description "Al-substituted C-S-H", category `CALCIUM_SILICATE_HYDRATE`, suggested for Pozzolanic; `phase_color_service.py:69` comments it "C-S-H variant".
+1. ✅ *(done 2026-12-09, alpha.4.7, verified; renamed "Siliceous hydrogarnet (Al-Fe)", Aluminate hydrates, stays on Pozzolanic list, affinity Ferrite 0° (Jeff))* **`C3(AF)S0.84H` is labeled C-A-S-H, but it is siliceous hydrogarnet.** `hydration_products_service.py:605-615`: display name "C-A-S-H (Al-substituted)", description "Al-substituted C-S-H", category `CALCIUM_SILICATE_HYDRATE`, suggested for Pozzolanic; `phase_color_service.py:69` comments it "C-S-H variant".
    - In the DCH (`Data/thames-dch.dat`; Cemdata18), phase `C3(AF)S0.84H` has two DCs: `C3AFS0.84H4.32` and `C3FS0.84H4.32`. It is the Al–Fe siliceous hydrogarnet solid solution. C-S-H is `CSHQ` (JenD, JenH, TobD, TobH, KSiOH, NaSiOH), which carries no Al. **No C-A-S-H phase exists in the current DCH.**
    - **Fix:**
      - Display name, e.g. "Siliceous hydrogarnet (Al-Fe)".
@@ -93,27 +93,27 @@ Found while checking Ep 10's three pastes (plain, 10 % limestone, 20 % Class F f
    - Neighbors are already right: `C3FS0.84H4.32` "Fe-siliceous hydrogarnet" and `C3FS1.34H3.32` "Fe-siliceous hydrogarnet (high Si)".
    - The display name shows in the Hydration product list in nearly every recorded episode. Ep 10 says on camera (10:30) that Pozzolanic activates "the calcium aluminosilicate hydrate gel phase". The Ep 10 fly ash run formed 0.036 volume fraction of it.
    - **Also:** add a Known Limitation / correction to the alpha-4.x release pages: "the product listed as 'C-A-S-H (Al-substituted)' is siliceous hydrogarnet; renamed in alpha.4.7".
-2. **Pencil kinetics carry over to the next run in the same session (observed 2026-12-04).**
+2. ✅ *(done 2026-12-09, alpha.4.7, Jeff-tested; microstructure change resets to defaults; Load from previous replaces with the loaded kinetics)* **Pencil kinetics carry over to the next run in the same session (observed 2026-12-04).**
    - Jeff set Standard kinetics for Calcite, then Portlandite, with the pencil (Configure Phase) in dry-run hydrations of single-mineral suspensions. In the same session he did Load from previous → `HydrationOf-MyPLCPaste-90d` for four MyPaste runs.
    - Result: all four `*_hydration_config.json` files had `kinetic_overrides` for Calcite (Standard, 2.5e-7, Ea 35000) and Portlandite (Standard, 4e-4, Ea 14000). The source run has neither.
    - `kinetic_defaults.json` does not exist in the sandbox, so this is not the Edit Kinetics persistent default.
    - Runs were about 10× slower; rerunning in a fresh session gave clean configs.
    - Likely cause: the panel's override dict is merged into, not replaced, on Load from previous and on mix change. **Not traced in the code.**
    - **Required:** Load from previous gives exactly the loaded run's kinetics. A new mix starts from defaults plus saved user defaults only.
-3. **Load from previous doesn't restore the Adaptive Time Stepping section as entered (Jeff, 2026-12-07).**
+3. ✅ *(done 2026-12-09, alpha.4.7, Jeff-tested; units saved with the values; Jeff: fields persist until changed or a run with different values is loaded — wanted behavior)* **Load from previous doesn't restore the Adaptive Time Stepping section as entered (Jeff, 2026-12-07).**
    - Jeff's report: neither the values nor the time units come back.
    - Code reading (`thames_hydration_panel.py:2031-2060`): the config stores `dt_initial` and `dt_max` in hours only, with no units. On load, the code forces the unit combos to seconds and hours and converts the values.
    - So the units are certainly lost. A value entered as 0.5 min comes back as 30 s.
    - **Not checked:** whether the unit-combo `changed` handlers then rescale the values a second time, which would explain wrong values as well.
    - **Fix:** save the displayed value and unit with each field in the hydration config, keeping hours for the backend, and restore both. Check that the handlers don't convert again during restore.
-4. **Materials page: estimate specific surface area from the PSD (Jeff, 2026-12-07).**
+4. ✅ *(done 2026-12-09, alpha.4.7, Jeff-tested; "Estimate from PSD" button + m²/kg label)* **Materials page: estimate specific surface area from the PSD (Jeff, 2026-12-07).**
    - Next to Specific Surface Area, add an "Estimate from PSD" button that assumes spherical particles.
    - For each size class with diameter d_i and mass fraction w_i: SSA = (6 / ρ) · Σ w_i / d_i, with ρ = specific gravity × 1000 kg/m³. With d in m, this gives m²/kg.
    - Works for each PSD mode, using the discretized classes that micgen receives.
    - The tooltip should say that sphericity gives a lower bound. Real Blaine values are typically higher, roughly ×1.5–2 for cement.
    - Also add the m²/kg unit label (the missing label is already listed under "Mix Design tab").
-5. **Materials page: PSD shows "Log-Normal" but the Rosin-Rammler parameters.** Already in `docs/DEFERRED.md` (identified 2026-10-23, still open, with a proposed fix). Jeff re-confirmed it 2026-12-07: only the first display is wrong, and choosing any model from the dropdown fixes it. Schedule it for 4.7.
-6. **Results → Data Plots: curve colors change when a variable is added (Jeff, 2026-12-07).**
+5. ✅ *(done 2026-12-09, alpha.4.7, Jeff-tested; stack re-synced to the combo on map)* **Materials page: PSD shows "Log-Normal" but the Rosin-Rammler parameters.** Already in `docs/DEFERRED.md` (identified 2026-10-23, still open, with a proposed fix). Jeff re-confirmed it 2026-12-07: only the first display is wrong, and choosing any model from the dropdown fixes it. Schedule it for 4.7.
+6. ✅ *(done 2026-12-09, alpha.4.7, Jeff-tested; fixed color slot per variable for the viewer lifetime)* **Results → Data Plots: curve colors change when a variable is added (Jeff, 2026-12-07).**
    - Jeff's example: plot Calcite alone and it is blue. Add Portlandite and replot: Calcite turns light blue and Portlandite gets the blue. A curve should keep its color as others are added or removed.
    - Code reading (`hydration_results_viewer.py`):
      - `:1485` and `:1499` give a color by the variable's **position among the selected variables** (`colors[i]`).
@@ -123,13 +123,46 @@ Found while checking Ep 10's three pastes (plain, 10 % limestone, 20 % Class F f
    - **Fix:** give each variable a fixed color for the whole viewer session. Either key it by the variable's index in the full variable list, or keep a dict that assigns the next free color the first time a variable is plotted.
      - For qualitative maps, use `cmap.colors[k % N]` rather than sampling across the map.
      - Comparison runs already differ by line style, so they keep the variable's color.
-7. **Solution Chemistry: total dissolved concentration of each element (Jeff, 2026-12-07).**
+7. ✅ *(done 2026-12-09, alpha.4.7, Jeff-tested; UI computes "Total X" from the run's DCH <A> matrix; charge balance checked)* **Solution Chemistry: total dissolved concentration of each element (Jeff, 2026-12-07).**
    - **Want:** variables such as "Total Ca", "Total Si", "Total Al", "Total S" and so on in the Solution Chemistry list. Spectroscopy (ICP-OES/MS) measures element totals, not species, so these are what can be compared directly with experiment.
    - **Data available:** `Result/<op>_Solution.csv` holds the molality (mol/kg water) of every aqueous DC (`Controller.cc:2775`, `Get_cDC`). The formula matrix for each DC is the `<A>` block of the DCH file (`Data/thames-dch.dat`, line 113; also in each operation folder).
    - **UI approach:** for element e, total_e = Σ_j a_ej · m_j over the aqueous DCs j. Read a_ej from the DCH's `<A>` block, not by parsing names: names such as `Fe2(OH)2+4` and `Ca(SO4)@` are error-prone. Units are mol/kg water. Optionally offer mmol/L or mg/L, but say what is assumed (solution density, kg water vs L solution).
    - **Which elements:** those in the system's IC list except H, O and charge (`Zz`). Leave H and O out because water dominates them; offer pH separately, as now. Hide elements that are zero throughout the run.
    - **Alternative:** the backend can write the aqueous phase's elemental composition directly from GEMS (the node's per-phase bulk composition, `bPS`) as a new `SolutionElements.csv`. That avoids reading the DCH in the UI and always matches the thermodynamic data the run used. Either way, check that Σ matches `icmoles.csv` minus the solids for one time step.
    - Put the totals at the top of the list or in their own group, so they aren't lost among about 80 species.
+
+Items 8–9 are backend (model) issues found in the Ep 12 dry run (2026-12-09). They block recording Ep 12. Evidence comes from four alpha.4.6 runs in the video sandbox (`~/Teaching/Tutorials/THAMES-Videos/Sandbox/Library/Application Support/THAMES/operations/`): `HydrationOf-MyPaste032-{Saturated,Sealed}` and `HydrationOf-MyPaste045-{Saturated,Sealed}` (MyPaste, 90 d, 25 °C).
+
+8. ✅ *(done 2026-12-09, alpha.4.7, verified; backend 6.0.3, ELECTROLYTE only; sealed 0.32/0.45 depercolate at 13.2/31.8 h and stay)* **Capillary percolation counts empty pores, so sealed pastes never depercolate.**
+   - `Lattice::assessCapillaryPercolation` (`Lattice.cc:903`) puts VOID and ELECTROLYTE voxels in the burning set.
+   - In sealed curing, pores empty as one connected cluster, grown deepest-first from the existing void (`selectSitesToEmpty`).
+   - An emptied voxel is removed from every growth interface (`emptyVoxelPorosity`), so no product can ever grow into it. The empty cluster is therefore permanent, and it keeps the "capillary" network spanning.
+   - **Observed:**
+     - **0.32 sealed** spans in x only, from 28 h to 90 d. y and z are lost at 28 h. The connected fraction is about 0.56 while total voxel pore is only about 0.07. Because depercolation requires losing all three directions, the run never records it.
+     - **0.45 sealed** loses x at 56 h and keeps only z at 88 h. It then **re-percolates in all three directions from about 472 h**, with the connected fraction rising to 0.85 while porosity falls.
+     - **Saturated runs** depercolate normally (0.32 at 13.1 h, 0.45 at 35.9 h). They have no void before the saturated-to-sealed switch.
+   - **What it affects:** the flag only drives the saturated-to-sealed switch, and saturated runs have no void before the switch, so kinetics are unaffected. The `_Percolation.csv` CapillarySpans and ConnectedFrac series, and the Percolation plot, are misleading for sealed runs and for saturated runs after the switch.
+   - **Fix (proposed):**
+     - Assess capillary percolation on ELECTROLYTE only. Depercolation means that water can no longer move through the paste, and an empty channel in a sealed paste carries no water.
+     - Optionally also write an "all pore (void + electrolyte)" series, labeled as such.
+     - Update the code comment at `Lattice.cc:905` ("water imbibes into a void as readily as …"), which is the rationale being reversed.
+     - Re-check `test_percolation.cc` group 5.
+   - **Physics note for Jeff:** THAMES depercolates w/c 0.45 at about 1.5 d. That is in line with CEMHYD3D-type models, but well short of Powers' ~7 d. Resolution-dependent; don't quote it on camera.
+   - The UI Connectivity tool in the 3D viewer works per phase, so it doesn't share this definition. Nothing to change there unless a combined "capillary pore" choice is wanted.
+9. ✅ *(done 2026-12-09, alpha.4.7, verified; backend 6.0.3, trial/commit counter; saturated shrinkage per DOR now ~0.067 like sealed)* **Saturated curing: the cumulative imbibed-water counter double-counts retried cycles, so the reported chemical shrinkage is inflated.**
+   - `ChemicalSystem::calculateState` (`ChemicalSystem.cc:3161`) adds `water_volincr` to `cumulativeWaterImbibed_` on every call. When a cycle is retried, the chemical state is restored but this counter is not.
+   - **Evidence (0.45 saturated):**
+     - In `thames.log`, 517 imbibition calls span only 324 distinct cycles; 172 cycles were called more than once.
+     - Summing every call gives 0.0585 mL/g. That matches the 0.0573 mL/g in `_Shrinkage.csv` at the switch.
+     - Summing the last call of each cycle gives 0.0321 mL/g. The water physically present agrees with that: GEMS electrolyte volume is 30.96 mL/100 g saturated vs 28.01 sealed at 36 h, a difference of 0.030 mL/g.
+   - **Visible symptom:** at equal DOR, chemical shrinkage per unit DOR is about 0.067 mL/g in every sealed run. Saturated runs climb above that only while saturated: 0.13 at w/b 0.45 (36 h) and 0.093 at 0.32 (18 h). After the switch, their increments match the sealed runs. At 90 d the reported values are 0.45: 0.0825 saturated vs 0.0561 sealed, and 0.32: 0.0589 vs 0.0514, all at the same DOR. In reality the reaction is the same, so the chemical shrinkage should be too.
+   - **What it affects:** only `cumulativeWaterImbibed_`, read once, in `Controller::writeShrinkage` (`Controller.cc:797`). So it affects ChemicalShrinkage (mL/g and volfrac) for saturated runs. The water actually added to the system is correct.
+   - **Fix:** accumulate the increment into a trial value and commit it only when the cycle is accepted, as `cshSolidTrial_`/`cshEnvelopeTrial_` already do. Alternatively, restore the counter wherever the rest of the state is rolled back.
+   - **Checked, not a bug, but a modeling decision (Jeff):** at equal DOR, the 0.32 runs end with different C-S-H voxel volume, 0.457 saturated vs 0.429 sealed. Void is 0.041 vs 0.067.
+     - GEMS C-S-H is identical in both runs: solid 25.62 mL/100 g, Si 0.2537, H2O/Si 2.87. Void + C-S-H envelope is equal within 0.0015.
+     - The difference is the gel-densification ψ (`calcCSHPsi`). It counts **liquid** water only, and the saturated run holds about 3.2 mL/100 g more liquid water (imbibed before its switch). So its gel porosity is higher, 0.213 vs 0.163, and its envelope is larger.
+     - So the volume is consistent.
+     - **DECIDED 2026-12-09 (Jeff): keep ψ liquid-only.** Muller 2013's pastes (w/c 0.32, 0.40, 0.48) were tightly sealed immediately after preparation. Their NMR sees liquid water only (emptied pores give no signal), so Königsberger's fit is on a liquid-water basis, which is what `calcCSHPsi` uses. No change.
 
 ### alpha.5 (after the series)
 

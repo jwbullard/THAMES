@@ -601,16 +601,18 @@ ADDITIONAL_PRODUCTS: Dict[str, HydrationProductData] = {
         default_affinity=[],
     ),
 
-    # C-(A)-S-H variants
+    # Siliceous hydrogarnet (Al-Fe solid solution). Not C-A-S-H: Cemdata18
+    # phase C3(AF)S0.84H has end members C3AFS0.84H4.32 and C3FS0.84H4.32.
+    # Labeled "C-A-S-H (Al-substituted)" through alpha-4.6.
     "C3(AF)S0.84H": HydrationProductData(
         gems_name="C3(AF)S0.84H",
-        display_name="C-A-S-H (Al-substituted)",
-        category=ProductCategory.CALCIUM_SILICATE_HYDRATE,
-        description="Al-substituted C-S-H",
+        display_name="Siliceous hydrogarnet (Al-Fe)",
+        category=ProductCategory.ALUMINATE_HYDRATE,
+        description="Al-Fe siliceous hydrogarnet solid solution, "
+                    "C3AFS0.84H4.32-C3FS0.84H4.32 (Cemdata18)",
         suggested_for=["pozzolanic"],
         default_affinity=[
-            {"affinityphase": "Alite", "contactanglevalue": 30},
-            {"affinityphase": "Belite", "contactanglevalue": 30},
+            {"affinityphase": "Ferrite", "contactanglevalue": 0},
         ],
     ),
 

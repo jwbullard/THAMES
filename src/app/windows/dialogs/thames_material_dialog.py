@@ -137,6 +137,17 @@ class MaterialDialog(Gtk.Dialog):
         self.ssa_spinner.set_digits(1)
         ssa_box.pack_start(ssa_label, False, False, 0)
         ssa_box.pack_start(self.ssa_spinner, True, True, 0)
+        ssa_box.pack_start(Gtk.Label(label="m\u00b2/kg"), False, False, 0)
+        self.ssa_estimate_button = Gtk.Button(label="Estimate from PSD")
+        self.ssa_estimate_button.set_tooltip_text(
+            "Set the specific surface area from the particle size distribution, "
+            "treating every particle as a sphere: SSA = (6 / \u03c1) \u03a3 w\u1d62 / d\u1d62 "
+            "over the size classes micgen receives.\n\n"
+            "Spheres have the least surface for their volume, so this is a lower "
+            "bound. Measured Blaine values for cement are typically about "
+            "1.5\u20132 times higher.")
+        self.ssa_estimate_button.connect("clicked", self._on_estimate_ssa_clicked)
+        ssa_box.pack_start(self.ssa_estimate_button, False, False, 0)
         content.pack_start(ssa_box, False, False, 0)
 
         # PSD Widget (UnifiedPSDWidget) - in collapsible expander
@@ -467,6 +478,21 @@ class MaterialDialog(Gtk.Dialog):
         self.sg_spinner.set_value(sg_value)
         self.logger.info(f"Updated SG field to calculated value: {sg_value:.3f}")
 
+    def _on_estimate_ssa_clicked(self, button) -> None:
+        """Set SSA from the PSD, assuming spherical particles."""
+        distribution = self.psd_widget.get_discrete_distribution()
+        sg = self.sg_spinner.get_value()
+        if distribution is None or not distribution.diameters or sg <= 0:
+            self._show_error("No particle size distribution to estimate from. "
+                             "Set the PSD first.")
+            return
+        # SSA [m^2/kg] = 6 / rho * sum(w_i / d_i), rho = 1000 * SG kg/m^3 and
+        # d in m; with d in micrometers that is 6000 / SG * sum(w_i / d_i).
+        ssa = 6000.0 / sg * sum(
+            w / d for d, w in zip(distribution.diameters,
+                                  distribution.mass_fractions) if d > 0)
+        self.ssa_spinner.set_value(ssa)
+
     def _on_psd_changed(self):
         """Handle PSD data changes from the PSD widget."""
         # PSD data will be saved when the material is saved
@@ -599,6 +625,7 @@ class MaterialDialog(Gtk.Dialog):
         self.tags_entry.set_sensitive(False)
         self.sg_spinner.set_sensitive(False)
         self.ssa_spinner.set_sensitive(False)
+        self.ssa_estimate_button.set_sensitive(False)
         self.psd_widget.set_sensitive(False)
         self.shape_combo.set_sensitive(False)
         self.type_combo.set_sensitive(False)
