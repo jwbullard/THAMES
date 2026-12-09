@@ -1408,3 +1408,10 @@ This GTK3 desktop application provides an intuitive interface for:</span>
         if hasattr(self, 'tooltip_manager'):
             for panel_name, panel in self.panels.items():
                 self.tooltip_manager.apply_tooltips_to_container(panel, f"{panel_name}_")
+
+        # Show label and checkbox tooltips only near their visible content,
+        # not anywhere in a row-wide allocation (alpha-4.7).
+        from app.utils.tooltip_tightening import tighten_tooltips
+        for panel_name, panel in self.panels.items():
+            n = tighten_tooltips(panel)
+            self.logger.debug(f"Tooltips tightened on {n} widgets in {panel_name}")

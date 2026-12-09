@@ -144,8 +144,9 @@ class MaterialDialog(Gtk.Dialog):
             "treating every particle as a sphere: SSA = (6 / \u03c1) \u03a3 w\u1d62 / d\u1d62 "
             "over the size classes micgen receives.\n\n"
             "Spheres have the least surface for their volume, so this is a lower "
-            "bound. Measured Blaine values for cement are typically about "
-            "1.5\u20132 times higher.")
+            "bound for any geometry-based estimate of the specific surface area. "
+            "It is not a Blaine value: Blaine fineness comes from air "
+            "permeability through a powder bed and is usually lower still.")
         self.ssa_estimate_button.connect("clicked", self._on_estimate_ssa_clicked)
         ssa_box.pack_start(self.ssa_estimate_button, False, False, 0)
         content.pack_start(ssa_box, False, False, 0)

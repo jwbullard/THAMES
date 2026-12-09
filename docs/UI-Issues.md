@@ -164,6 +164,8 @@ Items 8–9 are backend (model) issues found in the Ep 12 dry run (2026-12-09). 
      - So the volume is consistent.
      - **DECIDED 2026-12-09 (Jeff): keep ψ liquid-only.** Muller 2013's pastes (w/c 0.32, 0.40, 0.48) were tightly sealed immediately after preparation. Their NMR sees liquid water only (emptied pores give no signal), so Königsberger's fit is on a liquid-water basis, which is what `calcCSHPsi` uses. No change.
 
+10. ✅ *(done 2026-12-09, alpha.4.7, Jeff-tested)* **Tooltips appear over large areas of white space (Jeff, 2026-12-09).** On Mix Design and Operations (and every other page) the same page-wide message showed anywhere on the page. *Cause:* `main_window.py` registers each page with the accessibility manager with a `'tooltip'`, and `ui/accessibility_manager.py:_apply_widget_accessibility` set it on the whole panel as a "fallback"; GTK shows an ancestor's tooltip wherever a child has none. *Fix:* no tooltip on containers (accessible name/description kept). Also `utils/tooltip_tightening.py`: label/checkbox/radio tooltips only over their natural size + 6 px (they are often stretched across a row). Fields without their own tooltip now show none: the page-wide tooltips item under alpha.5 covers adding them.
+
 ### alpha.5 (after the series)
 
 - **Visible in recorded episodes:** Home page wording; stubs (New/Open Project, Import, Export, Normalize, Export Logs, Operations Start); keyboard shortcuts; Results Analysis sub-tab wording; (i) help buttons; "1 files"; all Materials-tab items; Mix Design Total Volume Fraction, W/B tooltip conflict, voxel-budget message, Create Mix disabling, subtitle and VCCTL names, PSD-class warning; page-wide tooltips / "?" icons.

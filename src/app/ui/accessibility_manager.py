@@ -203,8 +203,10 @@ class AccessibilityManager(GObject.Object):
                     if role:
                         accessible.set_role(role)
             
-            # Set tooltip as fallback
-            if 'tooltip' in info:
+            # Tooltip as fallback, but never on a container: GTK shows an
+            # ancestor's tooltip wherever a child has none, so a tooltip on a
+            # whole page appeared everywhere on it (fixed in alpha-4.7).
+            if 'tooltip' in info and not isinstance(widget, Gtk.Container):
                 widget.set_tooltip_text(info['tooltip'])
             
         except Exception as e:
