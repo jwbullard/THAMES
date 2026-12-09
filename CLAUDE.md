@@ -542,6 +542,16 @@ Full narrative: `docs/session93_summary.md`. Commit `d6ced36d` + wrap-up (pushed
 
 - Filed in `docs/UI-Issues.md` (alpha.5): Clear All must keep starting-microstructure phases enabled; Results Type column Mix / Hydration / Mechanical from the stored operation type, and the Elastic Moduli tab renamed Mechanical Properties; C-S-H gel porosity basis stated in Data Plots labels.
 
+### Session 94 (Dec 9, 2026): alpha-4.7 — backend 6.0.3, UI items 1–10, mac draft release
+
+Full narrative: `docs/session94_summary.md`. Submodule `1f985de`; super-repo `12f53365`, `70674c24` + wrap-up (all pushed).
+
+- **Backend 6.0.3:** capillary percolation counts ELECTROLYTE only (sealed pastes now depercolate: 13.2 h at w/c 0.32, 31.8 h at 0.45); imbibed-water counter is a trial committed with `commitCSHEnvelope` (saturated chemical shrinkage was inflated by retried cycles, 0.083 → 0.056 mL/g at 0.45). Ep 12 acceptance: DOR identical, shrinkage per unit DOR ~0.067 everywhere.
+- **UI:** C3(AF)S0.84H relabeled siliceous hydrogarnet (affinity Ferrite 0, stays Pozzolanic); pencil kinetics no longer leak; adaptive dt units restored; Estimate SSA from PSD (Blaine is usually *lower* than the sphere estimate — Jeff); PSD panel sync; fixed plot colors; element totals in Solution Chemistry from the DCH `<A>` matrix; page-wide tooltips removed (accessibility manager set them on whole panels) plus tightened label/checkbox tooltips.
+- **Release:** draft prerelease `v1.0.0-alpha.4.7` with mac zip (`506c85cc…`); 4.7 in `~/Applications`; Windows build in progress. KL block for the alpha-4 … 4.6 pages approved (`known-limitations-from-alpha-4.7.md`, untracked).
+- **Pitfall:** `gh release` on a draft needs the tag name, not the `untagged-…` slug; `--target` needs a branch or full SHA.
+- **Next:** Windows installer → publish → tag backend `v6.0.3` → KLs on earlier pages → Ep 12.
+
 ---
 
 ## PRIORITY TASKS
