@@ -43,3 +43,15 @@ Version 1.0.0-alpha.4.7 (`app_info.py`, `.iss`, spec CFBundle). `release-notes-a
 ## Left uncommitted on purpose
 
 `config/config.yml`, `config/preferences.yml` (local state), Jeff's gel-densification docs, `known-limitations-from-alpha-4.7.md`.
+
+## Continued 2026-12-10: alpha-4.7 PUBLISHED
+
+- Pre-session sync on the Mac (backup branch `backup-before-sync-20261210-135719`; pulled Jeff's Windows commit `cb0664b9` with `--autostash` to keep the local config edits; submodule unchanged at `1f985de`).
+- Windows installer `THAMES-1.0.0-alpha.4.7-win64-setup.exe` (623,602,302 bytes, sha256 `28b11880…`) uploaded; draft body refreshed from `release-notes-alpha-4.7.md`.
+- **Published 2026-12-10T19:59Z** as a prerelease: https://github.com/jwbullard/THAMES/releases/tag/v1.0.0-alpha.4.7 (tag at `cb0664b9`).
+- Backend tagged `v6.0.3` (annotated) at `1f985de` and pushed.
+- Known Limitations block (dated 2026-12-10) appended before "### Crash Diagnostics" on the alpha-4, 4.1, 4.2, 4.3, 4.4, 4.5 and 4.6 pages; each verified (block once, still a published prerelease). The draft file `known-limitations-from-alpha-4.7.md` was then deleted.
+- Jeff's gel-densification explainer (`.tex/.pdf`, figures, figure script) moved to `~/Teaching/Tutorials/Powers-Brownyard/`. `docs/gel_meniscus_code_map.{md,pdf}` stays (working reference for the pore-physics thread).
+- New alpha.5 item from the Windows smoke test (in `docs/UI-Issues.md`): Hydration microstructure list goes stale until refresh.
+
+**Next:** Jeff re-runs the four Ep 12 pastes in 4.7 and records Ep 12. Still uncommitted on purpose: `config/config.yml`, `config/preferences.yml`, `docs/gel_meniscus_code_map.*`.

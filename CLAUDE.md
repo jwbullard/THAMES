@@ -550,7 +550,8 @@ Full narrative: `docs/session94_summary.md`. Submodule `1f985de`; super-repo `12
 - **UI:** C3(AF)S0.84H relabeled siliceous hydrogarnet (affinity Ferrite 0, stays Pozzolanic); pencil kinetics no longer leak; adaptive dt units restored; Estimate SSA from PSD (Blaine is usually *lower* than the sphere estimate — Jeff); PSD panel sync; fixed plot colors; element totals in Solution Chemistry from the DCH `<A>` matrix; page-wide tooltips removed (accessibility manager set them on whole panels) plus tightened label/checkbox tooltips.
 - **Release:** draft prerelease `v1.0.0-alpha.4.7` with mac zip (`506c85cc…`); 4.7 in `~/Applications`; Windows build in progress. KL block for the alpha-4 … 4.6 pages approved (`known-limitations-from-alpha-4.7.md`, untracked).
 - **Pitfall:** `gh release` on a draft needs the tag name, not the `untagged-…` slug; `--target` needs a branch or full SHA.
-- **Next:** Windows installer → publish → tag backend `v6.0.3` → KLs on earlier pages → Ep 12.
+- **PUBLISHED 2026-12-10** (tag at `cb0664b9`; Windows installer sha256 `28b11880…`); backend tagged `v6.0.3`; KL block on the alpha-4 … 4.6 pages. Gel-densification explainer moved to `~/Teaching/Tutorials/Powers-Brownyard/`.
+- **Next:** Jeff re-runs the Ep 12 pastes in 4.7 and records Ep 12; alpha.5 after the video series.
 
 ---
 
