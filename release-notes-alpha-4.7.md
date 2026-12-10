@@ -5,7 +5,7 @@ This patch release corrects calculations of two reported quantities for self-des
 
 ### Downloads
 
-- **Windows:** `THAMES-1.0.0-alpha.4.7-win64-setup.exe`. Inno Setup installer; in-place upgrade over 1.0.0-alpha.4.6 preserves user data (AppId unchanged).
+- **Windows:** `THAMES-1.0.0-alpha.4.7-win64-setup.exe` (624 MB). Inno Setup installer; in-place upgrade over 1.0.0-alpha.4.6 preserves user data (AppId unchanged).
 - **macOS (Apple Silicon):** `THAMES-1.0.0-alpha.4.7-macOS.zip` (674 MB). Unzip anywhere and drag `THAMES.app` to `/Applications`. First launch: right-click → Open (ad-hoc signed; Gatekeeper may otherwise refuse).
 
 ### Fixes since alpha-4.6 that change reported results

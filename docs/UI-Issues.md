@@ -177,6 +177,7 @@ Items 8–9 are backend (model) issues found in the Ep 12 dry run (2026-12-09). 
 - **Jeff's 2026-11-19 items** (section below): log-normal σ default 1.0; aggregate SG and moduli as editable Mix Design fields instead of the source dropdown; Manage Grading Templates moved into the Grading dialog; Results: one plotting entry point, any variable as abscissa; Diffusive Transport page.
 - **Jeff's 2026-12-03 items** (section below): Clear All keeps starting-microstructure phases; Results Type column Mix / Hydration / Mechanical and the Elastic Moduli tab renamed Mechanical Properties; C-S-H gel porosity basis stated in the plot labels.
 - **Investigate before the next release (Jeff, 2026-11-19):** Strain Energy visualization shows only the coordinate axes (item 7 below).
+- **Hydration microstructure list goes stale (alpha-4.7 Windows smoke test, 2026-12-10).** The starting-microstructure dropdown is filled only when the page is built or its refresh button is clicked (`thames_hydration_panel.py:225`, `_refresh_microstructure_list` at `:991`). A microstructure generated while the UI is open does not appear, and the dropdown keeps the previous selection. In the smoke test, two runs named for a new w/c 0.45 paste silently started from the older w/c 0.32 image and gave identical results. *Fix:* refresh the list when a microstructure generation completes (the Operations panel's post-completion step), keeping the current selection.
 
 Tick items in the sections below as they land; this triage list is the order.
 
