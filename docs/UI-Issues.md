@@ -166,6 +166,63 @@ Items 8–9 are backend (model) issues found in the Ep 12 dry run (2026-12-09). 
 
 10. ✅ *(done 2026-12-09, alpha.4.7, Jeff-tested)* **Tooltips appear over large areas of white space (Jeff, 2026-12-09).** On Mix Design and Operations (and every other page) the same page-wide message showed anywhere on the page. *Cause:* `main_window.py` registers each page with the accessibility manager with a `'tooltip'`, and `ui/accessibility_manager.py:_apply_widget_accessibility` set it on the whole panel as a "fallback"; GTK shows an ancestor's tooltip wherever a child has none. *Fix:* no tooltip on containers (accessible name/description kept). Also `utils/tooltip_tightening.py`: label/checkbox/radio tooltips only over their natural size + 6 px (they are often stretched across a row). Fields without their own tooltip now show none: the page-wide tooltips item under alpha.5 covers adding them.
 
+Items 11–13 come from the Ep 12 dry run on the released alpha.4.7 (backend 6.0.3), raised 2026-12-10, so they need a follow-up release. Items 11–12 are **questions about model rules that are working as written**, not traced bugs; item 13 is a model limitation with a proposed fix. Evidence for 11–12: `HydrationOf-MyPaste032-Sealed-02` (alpha.4.7) in the video sandbox, plus the alpha.4.6 `HydrationOf-MyPaste032-{Sealed,Saturated}` runs, which behave the same.
+
+**What Jeff saw:** at w/c 0.32, Phase Volumes → **Void** has a sharp local maximum, dips, rises again, then slowly declines. At w/c 0.45 it rises smoothly.
+
+| Event | Sealed | Saturated | What changes in the microstructure |
+|---|---|---|---|
+| Void peak | 5.9 d | 9.3 d | Electrolyte voxels reach 0 at this exact step. |
+| Dip | 5.9 → 7.7 d | 9.3 → 13.8 d | CH, C4AcH11, monosulfate and CSHQ keep growing into VOID voxels. Gel pores start to empty (SaturationSubvoxel < 1). |
+| Second rise | 7.7 → ~22 d | 13.8 → ~23 d | The CSHQ voxel fraction freezes (0.4293 in the sealed run). Gel porosity falls 0.28 → 0.16 instead, while dissolving clinker leaves VOID. |
+| Slow decline | to 90 d | to 90 d | CH and C4AcH11 fill VOID slightly faster than clinker empties it. |
+
+The total empty pore volume is monotonic throughout: ChemicalShrinkage(volfrac) goes 0.066 → 0.081 and SaturationTotal goes 0.64 → 0.39. So the bumps are bookkeeping between voxel and sub-voxel porosity, but they are visible on the Void plot that Ep 12 would show.
+
+11. **Question: should new solid keep nucleating in empty voxels once no capillary water is left?** `Lattice::nucleatePhaseRnd` (`Lattice.cc:2290-2307`) falls back to VOID sites that have a moist neighbor (`hasMoistNeighbor`, `buildMoistPhaseTable` at `:1296`: a porous solid counts as moist while any of its pores are finer than the meniscus). The same rule is kept in the dormant `nucleatePhaseAff` (`:2668`).
+    - **Effect:** after Electrolyte reaches 0, VOID drops for about 2 d (sealed), because water drawn from C-S-H gel pores is turned into crystalline product placed in empty capillary voxels. The comment says the path "closes itself" as the meniscus retreats. Here it stayed open for the whole 90 d (the late slow decline).
+    - **Physics question for Jeff:** precipitation needs liquid at the growth site. A product forming in an empty capillary pore next to a partly drained gel seems doubtful, except as a thin film. Options:
+      - Keep the rule, but plot VOID + empty sub-voxel pore volume as "empty porosity".
+      - Restrict void nucleation to voxels whose neighbor is **electrolyte**.
+      - Have new product go into the moist neighbor's envelope (densification) instead.
+12. **Question: the C-S-H envelope freeze at 7.7 d (sealed).** In `densifiedGelPorosity` (`GelDensificationParameters.h:106-134`), φ is never allowed below `phiSameEnvelope` while the solid grows, so the envelope never shrinks. ψ counts liquid water only (`calcCSHPsi`; kept liquid-only by Jeff's decision of 2026-12-09, item 9). Once capillary water is gone, ψ falls quickly and the ψ-target φ would shrink the envelope. From that step on, the envelope is pinned: the CSHQ voxel count stops changing and every new mole of C-S-H densifies existing voxels.
+    - **Effect:** the abrupt slope change in VOID at 7.7 d (sealed) and 13.8 d (saturated), and a CSHQ Phase Volumes curve that goes flat mid-run.
+    - **Question:** is the freeze the intended outcome of liquid-only ψ in a desiccating paste, or should the envelope keep growing (more slowly) as the solid grows? Muller's sealed pastes are the calibration basis, so a check of that fit against the w/c 0.32 trajectory (gel porosity 0.30 at 6 d → 0.16 at 90 d) would show whether the freeze is in range.
+    - **Consistency test (added 2026-12-10): is the C-S-H envelope too small, or is the leftover volume just at the wrong size (item 13)?**
+      - **Leftover volume matches Powers:** THAMES has 0.067 of the paste in voxel-scale pores at 90 d (all empty) for w/c 0.32 sealed, α = 0.76. Powers' capillary porosity is (w/c − 0.36α)/(w/c + 1/3.15) = (0.32 − 0.274)/0.637 ≈ 0.072.
+      - **Sensitivity to gel porosity:** CSHQ solid at 90 d = 0.4293 × (1 − 0.163) = 0.359. At gel porosity 0.28 (Powers' classic) its envelope would be 0.499, not 0.429: +0.070, almost exactly the voxel pore volume.
+      - **Two readings:**
+        - If the densification is right, the ~7 % is real capillary/interhydrate space that THAMES can only hold in 1 µm voxels. Fix it with item 13 (sub-voxel size distribution).
+        - If THAMES over-densifies the gel at low w/c, the volume belongs inside the C-S-H envelope, and self-desiccation would empty nm-scale gel pores instead. Fix it here.
+      - **Test:** compare THAMES's C-S-H envelope at 90 d (and at several α) with Muller 2013's gel + interlayer water volume (plus C-S-H solid) for their w/c 0.32 sealed paste. Use the same water basis on both sides: GEMS CSHQ solid already carries H2O/Si ≈ 2.87; Powers' "gel water" includes interlayer and some interhydrate water; Muller's NMR separates interlayer, gel and interhydrate water. Envelope about 0.07 too small → item 12; envelope matches → item 13.
+    - **For Ep 12 meanwhile:** plot **Internal Humidity → SaturationTotal** or **Shrinkage → ChemicalShrinkage(volfrac)** to show self-desiccation, not Void.
+
+13. **Autogenous strain is not usable, even as a trend (raised 2026-12-10, Ep 12 dry run).** `Controller::writeShrinkage` (`Controller.cc:807-850`): strain (µε, negative = contraction) = −(S · tension / 3) · (1/K_drained − 1/K_skeleton). The tension comes from KelvinRH, and the stiffness is recomputed at each output. Four alpha.4.7 runs (`HydrationOf-MyPaste0{32,45}-{Saturated-01,Sealed-0x}`, 90 d):
+    - **Magnitude 10–100× too small:** −5 to −20 µε at 28–90 d, against roughly 100–300 µε measured for w/c 0.45 paste and 500–1500 µε for 0.32.
+    - **Tension pinned at 0.287 MPa for days:** that is 4γ/d for d = 1 µm, the voxel size. While voxel-scale pores empty, the meniscus is assigned the voxel size, so the tension cannot exceed 0.29 MPa. It jumps to 3–4.6 MPa only once gel (sub-voxel) pores start draining, at 7–14 d for w/c 0.32 (0.45 sealed reaches only 0.50 MPa by 90 d). Real low-w/c capillary pores are tens of nm, giving tens of MPa. The same missing sub-voxel capillary range keeps InternalRH high: 0.962 at 90 d for 0.32 sealed (meniscus 62 nm), against roughly 0.85–0.90 measured by 28 d (meniscus about 15–20 nm).
+    - **Wrong time course:** the strain is computed from the *current* tension and *current* compliance, not accumulated, and has no creep. While the tension is pinned, the paste stiffens, so the contraction *decreases*: 0.45 sealed goes −67 µε at 12 h → −5 µε at 28 d. Early on this makes w/c 0.45 look like it shrinks more than 0.32.
+    - **Fix (to discuss):**
+      - Integrate the strain incrementally: dε = −(S dσ + σ dS)/3 · compliance(t), or Δσ acting on the compliance at the time of the increment.
+      - Add a creep or aging-viscoelastic factor (published models use roughly 2–3×).
+      - Give the voxel-scale pores a sub-voxel capillary size distribution, so the meniscus can enter 10–100 nm pores before the gel. That would also address the RH and Void issues in items 11–12.
+    - **Voxel-scale pore size distribution (added 2026-12-10, from the `PoreSizeDistribution` output of `HydrationOf-MyPaste032-Sealed-02`).** Cumulative pore volume (empty + full) per paste volume in pores ≥ d:
+
+      | d | 1 d | 7 d | 90 d |
+      |---|---|---|---|
+      | ≥1000 nm (all voxel pores, one bin) | 0.134 (69 % full) | 0.070 (empty) | 0.067 (empty) |
+      | ≥100 nm | 0.148 | 0.079 | 0.072 |
+      | ≥50 nm | 0.192 | 0.109 | 0.089 |
+      | ≥16 nm | 0.206 | 0.118 | 0.095 |
+      | ≥4 nm | 0.245 | 0.145 | 0.109 |
+      | Kelvin RH | 0.998 | 0.978 | 0.967 |
+
+      - There are no bins between 100 nm and 1 µm, and every Electrolyte/Void voxel is counted as one "≥1000 nm" pore. From about 1 to 6 d all emptying happens in that bin: the meniscus is at 1 µm and the tension is pinned at 0.287 MPa. When the bin is used up, the meniscus drops straight to 100 nm (the jump).
+      - **End RH:** at 90 d about 0.075 of the paste is empty, and 0.072 of the pore space is ≥100 nm, 0.089 ≥50 nm, so the meniscus stops near 60 nm (RH 0.967). Powers gives a real w/c 0.32 paste at α = 0.76 a capillary porosity of only about 0.08, close to the emptied volume. So real menisci reach about 15–20 nm (RH ≈ 0.88). The emptied volume (= chemical shrinkage) is right; THAMES puts it in pores that are too coarse.
+      - **Fix direction:** give voxel-scale pores a sub-voxel size distribution that **redistributes** their volume over roughly 10–1000 nm and becomes finer with hydration. Empty pores in size order across both scales. Options: size from the local geometry (solid neighbors, distance to solid); a Powers-type form in w/c and α; or a fit to MIP or N2 data. Do **not** add a 100–1000 nm tail to the C-S-H PSD: that adds coarse volume and would raise the RH.
+      - **Check for double counting:** the C-S-H PSD holds about 0.017 in 50–100 nm at 90 d. Pores that size are usually capillary/interhydrate rather than gel in Jennings-type models. Make sure the voxel-scale distribution and the C-S-H PSD don't count the same pores twice.
+      - The cumulative curve is flat between 50 and 16 nm (0.006 at 90 d), so the end RH is sensitive to modest shifts of volume to finer sizes.
+    - **Meanwhile:** the Ep 7 description now carries a correction that AutogenousStrain is not reliable in alpha.4.x. Ep 12 will use InternalRH, SaturationTotal, CapillaryTension and ChemicalShrinkage instead. Consider a Known Limitation on the release pages.
+
 ### alpha.5 (after the series)
 
 - **Visible in recorded episodes:** Home page wording; stubs (New/Open Project, Import, Export, Normalize, Export Logs, Operations Start); keyboard shortcuts; Results Analysis sub-tab wording; (i) help buttons; "1 files"; all Materials-tab items; Mix Design Total Volume Fraction, W/B tooltip conflict, voxel-budget message, Create Mix disabling, subtitle and VCCTL names, PSD-class warning; page-wide tooltips / "?" icons.
