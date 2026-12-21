@@ -884,6 +884,8 @@ Option (1) alone should suffice for most cases because GEMS's equilibrium solve 
 
 **Discovered while trying to import `~/tmp/NIST-thames-operations/operations/Hydration-test-1/` for legacy-compat testing of the run_metadata.json migration. Not blocking alpha, but genuinely limits diagnostic workflows.**
 
+**Extended 2026-12-21 (Jeff): export as well as import, with compatibility guardrails.** Investigate exporting an operation folder from THAMES on one computer and importing it into THAMES on another. Export should bundle what a reader needs to trust the results: the folder itself, `run_metadata.json` (backend version and git hash, DCH sha256, UI version, platform), the mix and material records the operation depends on, and its parent operations (microstructure for a hydration run, hydration for an elastic run). Import should check before registering: backend and UI versions (warn on a different version, refuse a newer schema than the importer understands), GEMS database sha256 against the local one, phase names present in the local database, CRLF line endings in `input.in`/`.lst` files from Windows (S81 pitfall), operation-name collisions (use the `-01`/`-02` scheme from `utils/operation_names.py`), and absolute paths inside config files. Imported operations should be marked as imported, and loading one for a rerun should warn when versions differ.
+
 ---
 
 ### Preferences dialog: Apply/OK/Cancel semantics are inconsistent after Apply
@@ -2758,3 +2760,48 @@ Temperature enters THAMES in three places only: Arrhenius scaling of the kinetic
 **Consequence.** A paste cured hotter hydrates faster but builds the same gel, so THAMES cannot reproduce the crossover effect: high early-age temperature gives denser C-S-H around the clinker, coarser and more connected capillary porosity, and lower later-age hydration and strength (Verbeck & Helmuth 1968; Kjellsen and co-workers; Gallucci, Zhang & Scrivener 2013, CCR, on temperature and C-S-H density). The Parrot–Killoh shell term K3(1 − D)^N3 is also blind to it (see "Parrot-Killoh is blind to water and space at late ages" above). Results at 40 °C and above should be read as rate effects plus equilibrium phase changes (e.g., ettringite → monosulfate, carboaluminate stability, hydrogarnet), not as microstructure predictions.
 
 **Options.** (1) Make the gel-density target temperature-dependent: a T-dependent a, b or rhoSolid fitted to C-S-H density vs curing temperature data. (2) Couple the PK shell term (or its successor) to the local gel density, so denser inner product slows late-age clinker reaction. (3) At minimum, add a Known Limitation and say it in the user manual's temperature section. Related: there is no time-varying temperature in the live UI (single isothermal **Temperature (°C)**); the old `TemperatureProfileDialog` in `windows/panels/hydration_panel.py` and the `temperature_profiles` table are unused, and the backend reads one scalar `environment.temperature`. A steam-curing cycle therefore can't be simulated yet, which is where the crossover effect matters most.
+
+### Phase elastic moduli: the UI table and the backend's built-in table disagree
+
+**Kind:** Latent bug class (Jeff and Claude, 2026-12-21).
+
+Default moduli live in two places: `src/app/services/elastic_defaults_service.py` (`HAECKER_DEFAULTS` plus category fallbacks), which the UI writes into `simparams.json` as `elastic_data` for every phase, and the hard-coded table in `ChemicalSystem::initElasticModuliMap` (`ChemicalSystem.cc` ~l.3464). JSON values replace the built-in ones (`ChemicalSystem.cc` ~l.3788), so UI runs use the UI table; the built-in table matters only for a run without `elastic_data` (headless or hand-written `simparams.json`). The two disagree on K/G (GPa): Gypsum 44.8/17.2 (UI) vs 42.5/15.7 (backend), Bassanite 53.0/24.1 vs 52.4/24.2, Anhydrite 59.3/31.4 vs 54.9/29.3, AFm and AFmc 40.1/16.0 vs 40.0/16.0. The backend table also stores E and nu that do not follow from its own K and G (Gypsum E 45.7 vs 41.9; AFm/AFmc nu 0.234 vs 0.324). Fix: one source of truth (the UI table, or a shared data file both read), check which values Haecker et al. 2005 Table 1 actually gives, and compute E and nu from K and G instead of storing them. Many phases have no value of their own and use a category value; hydrates such as ettringite, hydrogarnet, Friedel's salt and hydrotalcite reuse the C-S-H values (14.9/9.0). Tables of the UI values: `docs/elastic_moduli_defaults.tex/.pdf` (untracked).
+
+### Make phase elastic moduli visible and editable in the UI
+
+**Kind:** Feature / research direction (Jeff, 2026-12-21).
+
+Per-phase K and G are written into `simparams.json` without the user seeing them. Expose them (for example as a table on the Elastic page or in Preferences, like the kinetic defaults), editable, with a Reset to Defaults. Provenance matters: record edited values in the operation's config and `run_metadata.json`, and avoid the trap in the "Saved kinetic defaults silently override changed built-in defaults" entry (saved user values silently shadowing updated built-ins). Do this after the two tables above are reconciled.
+
+### Materials page: calculated mass-fraction sum is wrong
+
+**Kind:** Latent bug (Jeff, 2026-12-21).
+
+**Symptom (Jeff).** In the material dialog, saving a material whose phase mass fractions sum to a value sufficiently far from 1.0 is blocked with an error, as it should be. But after closing the error and editing the fractions so they sum to 1.0, Save is still blocked and reports the **same** sum, as if the edits were not seen.
+
+**Code path.** Save -> `ThamesMaterialDialog.run` (`thames_material_dialog.py` ~l.651; on failure it calls `self.run()` again) -> `_save_material` (~l.664) -> `phase_editor.is_valid_composition()` (`widgets/phase_composition_editor.py` ~l.625, tolerance 0.01), which sums `self.phases`. `self.phases` is updated only by `_on_fraction_edited` (~l.345), the `edited` handler of the mass-fraction cell renderer.
+
+**Candidates to check first (not yet reproduced).**
+1. The edit never reaches `self.phases`: `_on_fraction_edited` updates the store row but finds the internal entry by name and stops at the first match, so a phase listed twice (or a store name that differs from the stored `phase_name`) leaves the sum unchanged. Compare the on-screen Total label with the error: if the label shows 1.0 and the error shows the old sum, the store and `self.phases` have diverged.
+2. The edit is never committed: a value typed into the cell and left without Enter or Tab may not fire `edited` before Save is clicked.
+3. A different check fires: for clinker materials, `_save_material` (~l.709) also requires the clinker **surface** fractions (the `clinker_spinners`) to sum to 1.0, with a similar message ("Clinker surface fractions must sum to 1.0 (currently ...)"). Editing phase mass fractions does not change that sum. Note the exact error text when reproducing.
+
+**Side bug on the same path.** `_save_material` creates a PSD record (`create_psd_data`, ~l.681) before validating the phase composition, so every blocked save leaves an orphan PSD row in the database. Validate everything before writing anything.
+
+### Write the "Phase Data" results to a markdown file
+
+**Kind:** Feature (Jeff, 2026-12-21).
+
+The **Phase Data** button in the 3D microstructure viewer on the Results page (`src/app/visualization/pyvista_3d_viewer.py` ~l.575) shows calculated phase data only on screen. Also write it as a markdown file in the operation folder (one per microstructure image viewed, named with the image time), so the numbers can be kept, compared and cited.
+
+### Optional LD/HD classification of C-S-H by gel density
+
+**Kind:** Research direction (Jeff, 2026-12-21).
+
+Eventually allow an optional threshold that classifies C-S-H voxels into low-density (LD) and high-density (HD) C-S-H by gel density (Jennings-model categories), for output and visualization, and possibly for mechanics (separate LD/HD moduli). Ties into the gel densification (Königsberger psi), the inner/outer-product and option-B work in memory `project_late_age_csh_pore_physics.md`; decide there whether the classification is only reported or affects physics.
+
+### Output the centroid of each particle in the initial microstructure
+
+**Kind:** Feature (Jeff, 2026-12-21).
+
+Write a file listing each particle in an initial microstructure: particle id (as in the `.pimg` image), phase, and centroid. Under periodic boundaries a particle can wrap around the box, so compute the centroid with periodic unwrapping (for example the circular-mean method), not a plain average of voxel coordinates. Voxel count (volume) per particle is cheap to add at the same time. micgen knows the particles while placing them; computing from `.pimg` after the fact also works for existing microstructures.
