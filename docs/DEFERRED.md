@@ -2805,3 +2805,14 @@ Eventually allow an optional threshold that classifies C-S-H voxels into low-den
 **Kind:** Feature (Jeff, 2026-12-21).
 
 Write a file listing each particle in an initial microstructure: particle id (as in the `.pimg` image), phase, and centroid. Under periodic boundaries a particle can wrap around the box, so compute the centroid with periodic unwrapping (for example the circular-mean method), not a plain average of voxel coordinates. Voxel count (volume) per particle is cheap to add at the same time. micgen knows the particles while placing them; computing from `.pimg` after the fact also works for existing microstructures.
+
+### Status-bar link to GitHub; "Check for Updates" in the menu
+
+**Kind:** Feature, UI only (Jeff, 2026-12-23). Small; can go before the other items.
+
+1. **Status-bar link.** `src/app/windows/main_window.py` ~l.373 hard-codes a `Gtk.LinkButton` to `https://www.tamu.edu/`. Point it at the THAMES GitHub page instead, using `app_info.APP_WEBSITE` (already `https://github.com/jwbullard/THAMES`) rather than another literal. Decide whether to keep the Texas A&M credit elsewhere (About dialog already has it via `ORG_NAME`/`ORG_WEBSITE`).
+2. **Check for Updates.** Add an item to the hamburger menu's Help submenu (`_create_app_menu`, ~l.268–295, e.g. just above "About THAMES"). On click, query the GitHub releases API in a background thread (results back through `GLib.idle_add`, per the S44 threading rule), compare with `app_info.APP_VERSION`, and show a dialog: up to date, or newer version X with a button that opens its release page in the browser. No automatic download or install.
+   - **Every release so far is a prerelease**, and `GET /repos/jwbullard/THAMES/releases/latest` ignores prereleases and drafts. Use `GET /repos/jwbullard/THAMES/releases` and take the newest non-draft entry.
+   - **Version comparison needs its own parser.** Tags look like `v1.0.0-alpha.4.7`, `v1.0.0-alpha.3.1`, `v1.0.0-alpha.4`; `packaging.version` does not accept `alpha.4.7`. Compare `(major, minor, patch, stage rank, then the numeric parts)` with alpha < beta < rc < final, so `alpha.4.10` > `alpha.4.9` and `alpha.4` < `alpha.4.1`.
+   - **Manual check only** to start (no check at launch): no network traffic the user did not ask for, nothing sent but the request itself (generic User-Agent, no hostname or user data). Handle offline, timeout and rate-limit (60 unauthenticated requests/hour) with a plain message, not a traceback.
+   - Works the same on macOS and Windows (pure Python, `urllib`); check the bundled app has SSL certificates (PyInstaller sometimes needs `certifi`).
