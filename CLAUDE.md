@@ -559,6 +559,7 @@ Full narrative: `docs/session95_summary.md`. Commit `85ff0638` + wrap-up (pushed
 
 - **Elastic moduli:** UI defaults (`elastic_defaults_service.py`) go into `simparams.json` and override the backend's `initElasticModuliMap` table, which matters only without the UI. Tables of the UI values in `docs/elastic_moduli_defaults.tex/.pdf` (untracked). The two tables disagree (Gypsum, Bassanite, Anhydrite, AFm, AFmc).
 - **DEFERRED:** moduli mismatch; editable moduli; Materials mass-fraction sum not re-read after a blocked save (plus orphan PSD record per blocked save); Phase Data to markdown; LD/HD C-S-H; particle centroids; operation export/import guardrails.
+- **Dec 23:** DEFERRED adds status-bar GitHub link + Check for Updates (`1c0595bc`). Next: after the last three videos, plan the DEFERRED list.
 
 ---
 

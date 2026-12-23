@@ -19,3 +19,9 @@
 ## Left uncommitted on purpose
 
 `config/config.yml`, `config/preferences.yml`, `docs/gel_meniscus_code_map.*`, `docs/elastic_moduli_defaults.*`.
+
+## Continued 2026-12-23
+
+DEFERRED (commit `1c0595bc`, pushed): status-bar link should point to the THAMES GitHub page (`APP_WEBSITE`) instead of tamu.edu (`main_window.py` ~l.373); "Check for Updates" in the Help submenu. Notes in the entry: all releases are prereleases, so `/releases/latest` won't work; tags like `alpha.4.7` need a custom version comparison; manual check only, no user data sent.
+
+Plan: Jeff finishes the last three tutorial videos, then we plan the whole DEFERRED list together.
