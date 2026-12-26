@@ -2868,7 +2868,7 @@ Write a file listing each particle in an initial microstructure: particle id (as
 
 ---
 
-### Fully buried phases get a surface area of 1 m2/100 g in the kinetic models
+### Fully buried phases get a surface area of 1 m2/100 g in the kinetic models — FIXED 2026-12-26 (backend 6.0.4)
 
 **Kind:** Latent bug class (backend).
 
@@ -2879,3 +2879,21 @@ Write a file listing each particle in an initial microstructure: particle id (as
 **Affects** Gypsum, Bassanite, Anhydrite and any phase set to Standard or Saturating Rate, late in their dissolution.
 
 **Proposed fix.** Return zero rate when the phase has mass but no exposed area. The fallback also lets an absent phase precipitate from zero area, so keep that case separate. Check `PozzolanicModel.cc:280,615` too.
+
+**FIXED (backend 6.0.4).** `KineticArea.h` (`kinetic_area::effectiveArea`, unit test `test_kinetic_area.cc`) returns 0 for a phase that has voxels but no exposed area, and the nominal area only for a phase with no voxels. `PozzolanicModel` never had the fallback. Also fixed: `Lattice::calcSurfaceArea(s)` added to the previous total instead of starting from zero (relative error about one voxel face per 100 g, 6e-5 to 6e-4).
+
+**Measured (28 d).** Five pastes: DOR within 0.002, pH within 0.004, phase volume fractions within 0.002. Fly-ash paste with Arcanite on Standard, four seeds: DC-depletion clamps averaged 80 before and 33 after; the small-timestep stretches after 30 h (333-490 steps before, 3-599 after) are not gone. They come from one or two exposed voxels that are dissolved and then restored, and depend on the seed.
+
+---
+
+### Nominal area for a phase with no voxels: keep 1 m2/100 g until CNT replaces it
+
+**Kind:** Model refinement (backend); waits on CNT.
+
+**Identified:** 2026-12-26.
+
+**Context.** `NOMINAL_AREA = 1.0` in `KineticArea.h` dates from `92e7efc` (2026-01-01), with no recorded rationale. It equals the surface of about 275 isolated voxels in a 50^3 box and 2,200 in a 100^3 box. It acts for one step only: `Lattice::changeMicrostructure` uses `ceil`, so any positive amount becomes a whole voxel, whose own area applies from then on.
+
+**Measured.** Portlandite on Standard in the 50^3 fly-ash paste. With 1 m2 (and identically with 10) the first step is limited by available ions, not by the rate law: 67 voxels at once, and the solution swings to undersaturated (SI 0.51). With six voxel faces (0.00364) one voxel forms, at the same time (0.50 h), and the volume fraction at 1-24 h is closer to the Thermodynamic run (24 h: 0.0536 with 1 m2, 0.0551 with one voxel, 0.0559 Thermodynamic). Values 8 and 64 times smaller (standing in for 100^3 and 200^3 boxes) behave the same to 6 h.
+
+**Decision (Jeff, 2026-12-26).** Keep 1 m2 per 100 g of initial solid. Neither value is well founded, but one voxel's area (`6 * oneFaceAreaPerHundredGramSolid_`) changes with the size of the system and 1 m2 does not. Remove the nominal area once classical nucleation works and is on for every kinetic phase that can precipitate.
