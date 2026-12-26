@@ -119,7 +119,9 @@ Always backup the database first.
 
 ---
 
-### Load-from-Previous: microstructure-resident phases missing from hydration product tree
+### Load-from-Previous: microstructure-resident phases missing from hydration product tree — CLOSED 2026-12-26
+
+**Closed 2026-12-26.** Fixed by later work: Load from previous now keeps and locks the starting-microstructure phases (alpha-4.2, S87).
 
 **Identified:** 2026-05-11 (mid-day diagnostic on `HY-ccr152-sf15-ws45-01`).
 
@@ -133,7 +135,9 @@ Always backup the database first.
 
 ---
 
-### Load-from-Previous: microstructure field not populated, "no microstructure specified" on run
+### Load-from-Previous: microstructure field not populated, "no microstructure specified" on run — CLOSED 2026-12-26
+
+**Closed 2026-12-26.** Fixed by later work: the microstructure is restored from `microstructure_file` or `input.in` (S58).
 
 **Identified:** 2026-05-11 (mid-day diagnostic on `HY-ccr152-sf15-ws45-01`).
 
@@ -161,7 +165,9 @@ Always backup the database first.
 
 ---
 
-### Kinetic editor: "Thermodynamic" selection silently discarded when phase already has kinetic parameters
+### Kinetic editor: "Thermodynamic" selection silently discarded when phase already has kinetic parameters — CLOSED 2026-12-26
+
+**Closed 2026-12-26.** Fixed by later work (S46 kinetic-editor fixes; pencil kinetics no longer leak, alpha-4.7).
 
 **Identified:** 2026-05-11 (mid-day diagnostic on `HY-ccr152-sf15-ws45-01`). Being addressed in-session.
 
@@ -888,7 +894,9 @@ Option (1) alone should suffice for most cases because GEMS's equilibrium solve 
 
 ---
 
-### Preferences dialog: Apply/OK/Cancel semantics are inconsistent after Apply
+### Preferences dialog: Apply/OK/Cancel semantics are inconsistent after Apply — CLOSED 2026-12-26
+
+**Closed 2026-12-26.** Jeff accepted the current behavior (S58); no change planned.
 
 **Identified:** 2026-08-21 (Session 58, Phase 4 UI integration testing)
 
@@ -914,7 +922,9 @@ Recommend (1) as smallest change with highest clarity gain.
 
 ---
 
-### Add total-Si (and total-per-element) convenience columns to Solution.csv
+### Add total-Si (and total-per-element) convenience columns to Solution.csv — CLOSED 2026-12-26
+
+**Closed 2026-12-26.** Element totals are shown in the Results viewer's Solution Chemistry plots, computed from the DCH `<A>` matrix (alpha-4.7). The CSV itself still has no total columns; reopen if they are needed there.
 
 **Identified:** 2026-08-22 (Session 59, wasted ~30 min bisecting a phantom peak-Si regression)
 
@@ -1174,7 +1184,9 @@ Fires once at initial theme apply and once at a subsequent widget layout re-appl
 
 ---
 
-### CarbonIconManager: two icons missing — `48-database`, `48-statistics`
+### CarbonIconManager: two icons missing — `48-database`, `48-statistics` — CLOSED 2026-12-26
+
+**Closed 2026-12-26.** Log noise only: the custom fallback loads both icons (S87).
 
 **Identified:** 2026-09-16 (Session 66, thames.log inspection during alpha-3 smoke test).
 
@@ -1951,7 +1963,9 @@ The gradient form held up better late in dissolution, because small fragments fa
 
 ---
 
-### Sealed runs with C-S-H densification never register capillary depercolation
+### Sealed runs with C-S-H densification never register capillary depercolation — CLOSED 2026-12-26
+
+**Closed 2026-12-26.** Overtaken by backend 6.0.3: capillary percolation counts ELECTROLYTE only, and sealed pastes now depercolate (13.2 h at w/c 0.32, 31.8 h at 0.45; S94).
 
 **Kind:** Latent bug class (output and definition).
 
@@ -2025,7 +2039,9 @@ Alternatively, delete the material and recreate it. `create()` adds all the phas
 
 ---
 
-### Hydration page: a phase's Kinetics label does not match its stored model after leaving the page
+### Hydration page: a phase's Kinetics label does not match its stored model after leaving the page — CLOSED 2026-12-26
+
+**Closed 2026-12-26.** Fixed by later work: `_display_kinetic_type()` in `hydration_product_selector.py` (alpha-4.2).
 
 **Kind:** UI display bug (cosmetic, but misleading).
 
