@@ -162,16 +162,22 @@ class MaterialService(BaseService[Material, MaterialCreate, MaterialUpdate]):
         self,
         material_data: MaterialCreate,
         phase_compositions: Optional[List[Dict[str, float]]] = None,
-        auto_calculate_sg: bool = False
+        auto_calculate_sg: bool = False,
+        clinker_surface_fractions: Optional[Dict[str, float]] = None,
+        clinker_correlations: Optional[Dict[str, bytes]] = None
     ) -> Material:
         """
         Create a new material with tags and phase composition.
+
+        Everything is saved in one transaction: if any part fails, nothing is stored.
 
         Args:
             material_data: Material creation data
             phase_compositions: List of dicts with 'gem_phase_name' and 'mass_fraction'
                                Example: [{"gem_phase_name": "Alite", "mass_fraction": 0.60}, ...]
             auto_calculate_sg: If True, calculate specific gravity from phase composition using GEMS
+            clinker_surface_fractions: Surface fractions, for clinker materials
+            clinker_correlations: Correlation data by name ('sil', 'c3s', ...), for clinker materials
 
         Returns:
             Created Material instance
@@ -181,7 +187,7 @@ class MaterialService(BaseService[Material, MaterialCreate, MaterialUpdate]):
             ServiceError: If creation fails
         """
         try:
-            with self.db_service.get_session() as session:
+            with self.db_service.get_transaction() as session:
                 # Check if material already exists
                 existing = session.query(Material).filter_by(name=material_data.name).first()
                 if existing:
@@ -233,6 +239,7 @@ class MaterialService(BaseService[Material, MaterialCreate, MaterialUpdate]):
                 self._validate_material(material)
 
                 session.add(material)
+                self._set_clinker_data(material, clinker_surface_fractions, clinker_correlations)
                 session.flush()
 
                 self.logger.info(f"Created material: {material.name} with {len(material.phases)} phases and {len(material.tags)} tags")
@@ -247,13 +254,28 @@ class MaterialService(BaseService[Material, MaterialCreate, MaterialUpdate]):
             self.logger.error(f"Failed to create material: {e}")
             raise ServiceError(f"Failed to create material: {e}")
 
-    def update(self, material_id: int, material_data: MaterialUpdate) -> Material:
+    def update(
+        self,
+        material_id: int,
+        material_data: MaterialUpdate,
+        phase_compositions: Optional[List[Dict[str, float]]] = None,
+        clinker_surface_fractions: Optional[Dict[str, float]] = None,
+        clinker_correlations: Optional[Dict[str, bytes]] = None
+    ) -> Material:
         """
         Update an existing material.
+
+        Everything is saved in one transaction: if any part fails, the stored
+        material is left as it was.
 
         Args:
             material_id: Material ID to update
             material_data: Update data
+            phase_compositions: The complete new phase list, as for create(); an
+                               empty list removes every phase, None keeps the
+                               stored phases
+            clinker_surface_fractions: Surface fractions, for clinker materials
+            clinker_correlations: Correlation data by name ('sil', 'c3s', ...), for clinker materials
 
         Returns:
             Updated Material instance
@@ -263,7 +285,7 @@ class MaterialService(BaseService[Material, MaterialCreate, MaterialUpdate]):
             ServiceError: If material is immutable or update fails
         """
         try:
-            with self.db_service.get_session() as session:
+            with self.db_service.get_transaction() as session:
                 material = session.query(Material).filter_by(id=material_id).first()
                 if not material:
                     raise NotFoundError(f"Material ID {material_id} not found")
@@ -277,14 +299,22 @@ class MaterialService(BaseService[Material, MaterialCreate, MaterialUpdate]):
                 # Handle PSD updates
                 psd_fields = ['psd_mode', 'psd_d50', 'psd_n', 'psd_dmax', 'psd_median',
                              'psd_spread', 'psd_exponent', 'psd_custom_points']
-                psd_updates = {k: v for k, v in update_dict.items() if k in psd_fields}
+                psd_updates = {k: update_dict.pop(k) for k in psd_fields if k in update_dict}
 
-                if psd_updates and material.psd_data:
-                    for key, value in psd_updates.items():
-                        setattr(material.psd_data, key, value)
-                    # Remove PSD fields from material updates
-                    for key in psd_updates:
-                        update_dict.pop(key, None)
+                if psd_updates:
+                    shared = session.query(Material).filter(
+                        Material.psd_data_id == material.psd_data_id,
+                        Material.id != material.id
+                    ).first()
+                    if shared or not material.psd_data:
+                        # Another material uses this PSD record, so don't change it
+                        new_psd = PSDData(**psd_updates)
+                        session.add(new_psd)
+                        session.flush()
+                        material.psd_data_id = new_psd.id
+                    else:
+                        for key, value in psd_updates.items():
+                            setattr(material.psd_data, key, value)
 
                 # Update material attributes
                 for key, value in update_dict.items():
@@ -293,6 +323,14 @@ class MaterialService(BaseService[Material, MaterialCreate, MaterialUpdate]):
                 # Update tags if provided
                 if hasattr(material_data, 'tags') and material_data.tags is not None:
                     self._update_tags(session, material, material_data.tags)
+
+                # Replace the phases
+                if phase_compositions is not None:
+                    material.phases.clear()
+                    session.flush()  # Delete the old rows before adding the same names again
+                    self._add_phases(session, material, phase_compositions)
+
+                self._set_clinker_data(material, clinker_surface_fractions, clinker_correlations)
 
                 # Validate
                 self._validate_material(material)
@@ -352,8 +390,7 @@ class MaterialService(BaseService[Material, MaterialCreate, MaterialUpdate]):
         mass_fraction: float,
         volume_fraction: Optional[float] = None,
         surface_fraction: Optional[float] = None,
-        validate_gems: bool = True,
-        validate_total: bool = True
+        validate_gems: bool = True
     ) -> MaterialPhase:
         """
         Add a phase to a material's composition.
@@ -365,7 +402,6 @@ class MaterialService(BaseService[Material, MaterialCreate, MaterialUpdate]):
             volume_fraction: Optional volume fraction
             surface_fraction: Optional surface fraction
             validate_gems: If True, validate phase name against GEMS database
-            validate_total: If True, validate total phase fractions sum to 1.0
 
         Returns:
             Created MaterialPhase instance
@@ -413,9 +449,8 @@ class MaterialService(BaseService[Material, MaterialCreate, MaterialUpdate]):
                 session.add(phase)
                 session.flush()
 
-                # Validate total material composition (skip during batch operations)
-                if validate_total:
-                    self._validate_material(material)
+                # Validate total material composition
+                self._validate_material(material)
 
                 self.logger.info(f"Added phase '{gem_phase_name}' to material '{material.name}'")
                 return phase
@@ -769,6 +804,28 @@ class MaterialService(BaseService[Material, MaterialCreate, MaterialUpdate]):
 
             session.add(phase)
 
+    def _set_clinker_data(
+        self,
+        material: Material,
+        surface_fractions: Optional[Dict[str, float]],
+        correlations: Optional[Dict[str, bytes]]
+    ) -> None:
+        """Set the clinker surface fractions and correlation data that are given."""
+        if surface_fractions is None and not correlations:
+            return
+
+        if not material.clinker_data:
+            material.clinker_data = ClinkerExtension()
+
+        if surface_fractions is not None:
+            material.clinker_data.set_surface_fractions(surface_fractions)
+            is_valid, message = material.clinker_data.validate_surface_fractions()
+            if not is_valid:
+                raise ServiceError(f"Invalid surface fractions: {message}")
+
+        for name, data in (correlations or {}).items():
+            setattr(material.clinker_data, f"correlation_{name}", data)
+
     def _validate_material(self, material: Material) -> None:
         """Validate material properties."""
         # Validate phase fractions
@@ -779,34 +836,6 @@ class MaterialService(BaseService[Material, MaterialCreate, MaterialUpdate]):
         # Check specific gravity is reasonable
         if material.specific_gravity and (material.specific_gravity <= 0 or material.specific_gravity > 5.0):
             raise ServiceError(f"Specific gravity {material.specific_gravity} is out of range (0-5)")
-
-    def validate_material(self, material_id: int) -> Tuple[bool, str]:
-        """
-        Validate a material's total composition.
-
-        Call this after batch operations (adding multiple phases with validate_total=False).
-
-        Args:
-            material_id: Material ID to validate
-
-        Returns:
-            Tuple of (is_valid, message)
-        """
-        try:
-            with self.db_service.get_session() as session:
-                material = session.query(Material).options(
-                    joinedload(Material.phases)
-                ).filter_by(id=material_id).first()
-                if not material:
-                    return False, f"Material ID {material_id} not found"
-
-                self._validate_material(material)
-                return True, "Valid"
-        except ServiceError as e:
-            return False, str(e)
-        except Exception as e:
-            self.logger.error(f"Validation error for material {material_id}: {e}")
-            return False, str(e)
 
     # ========== Clinker Extension Management ==========
 

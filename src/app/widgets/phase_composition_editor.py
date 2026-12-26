@@ -8,13 +8,18 @@ Integrates with GEMS database for phase validation and auto-density calculation.
 
 import gi
 gi.require_version('Gtk', '3.0')
-from gi.repository import Gtk, Gdk, GObject
+from gi.repository import Gtk, Gdk, GLib, GObject
 import logging
 from typing import List, Dict, Optional, Tuple
 
+from app.models.material import PHASE_FRACTION_TOLERANCE
 from app.services.gems_parser_service import GEMSParserService
 from app.widgets.gems_phase_selector import GEMSPhaseSelector
 from app.services.material_service import MaterialService
+
+
+# Normalizing a total further than this from 1.0 asks for confirmation first
+NORMALIZE_CONFIRM_THRESHOLD = 0.05
 
 
 class PhaseCompositionEditor(Gtk.Box):
@@ -62,6 +67,9 @@ class PhaseCompositionEditor(Gtk.Box):
         self.clinker_source_id: Optional[int] = None
         self.clinker_source_name: Optional[str] = None
         self.clinker_phase_names: List[str] = []  # Names of the 6 clinker phases
+
+        # Cell edit waiting to be applied: (renderer, row reference, text)
+        self._pending_edit = None
 
         # Build UI
         self._build_ui()
@@ -175,6 +183,7 @@ class PhaseCompositionEditor(Gtk.Box):
         renderer_fraction = Gtk.CellRendererText()
         renderer_fraction.set_property('editable', self.editable)
         renderer_fraction.connect('edited', self._on_fraction_edited)
+        renderer_fraction.connect('editing-started', self._on_fraction_editing_started)
         column_fraction = Gtk.TreeViewColumn("Mass Fraction", renderer_fraction, text=1)
         column_fraction.set_sort_column_id(1)
         self.treeview.append_column(column_fraction)
@@ -191,6 +200,14 @@ class PhaseCompositionEditor(Gtk.Box):
         self._update_total_label()
 
         self.status_bar.pack_start(self.total_label, True, True, 0)
+
+        self.normalize_btn = Gtk.Button(label="Normalize")
+        self.normalize_btn.set_tooltip_text(
+            "Scale all mass fractions by the same factor so they sum to 1"
+        )
+        self.normalize_btn.set_sensitive(self.editable)
+        self.normalize_btn.connect('clicked', self._on_normalize_clicked)
+        self.status_bar.pack_start(self.normalize_btn, False, False, 0)
 
         self.pack_start(self.status_bar, False, False, 0)
 
@@ -347,15 +364,16 @@ class PhaseCompositionEditor(Gtk.Box):
         try:
             new_fraction = float(new_text)
 
-            if new_fraction < 0.0 or new_fraction > 1.0:
+            if not 0.0 <= new_fraction <= 1.0:  # Also rejects nan
                 self._show_error("Mass fraction must be between 0.0 and 1.0")
                 return
 
-            # Update store
+            # Get the name first: in a list sorted by fraction, setting the
+            # value moves the row, and path then points to another phase
+            phase_name = self.store[path][0]
             self.store[path][1] = new_fraction
 
             # Update internal data
-            phase_name = self.store[path][0]
             for phase in self.phases:
                 if phase['phase_name'] == phase_name:
                     phase['mass_fraction'] = new_fraction
@@ -370,6 +388,86 @@ class PhaseCompositionEditor(Gtk.Box):
 
         except ValueError:
             self._show_error("Invalid number format")
+
+    def _on_fraction_editing_started(self, renderer, entry, path):
+        """Keep a typed value when the user clicks elsewhere (GTK discards it)."""
+        # A row reference, because the path changes if the list is re-sorted
+        row = Gtk.TreeRowReference.new(self.store, Gtk.TreePath.new_from_string(path))
+        original_text = entry.get_text()
+
+        finished = []
+
+        def on_editing_done(entry):
+            finished.append(True)  # Enter or Escape: GTK handles these itself
+
+        def on_focus_out(entry, event):
+            if not finished and entry.get_text() != original_text:
+                # Apply it after GTK has closed the cell editor
+                self._pending_edit = (renderer, row, entry.get_text())
+                GLib.idle_add(self._apply_pending_edit)
+            return False
+
+        entry.connect('editing-done', on_editing_done)
+        entry.connect('focus-out-event', on_focus_out)
+
+    def _apply_pending_edit(self):
+        """Apply a cell edit that ended by clicking elsewhere, if there is one."""
+        if self._pending_edit is None:
+            return
+        renderer, row, text = self._pending_edit
+        self._pending_edit = None
+        path = row.get_path()
+        if path is not None:
+            self._on_fraction_edited(renderer, path.to_string(), text)
+
+    def _on_normalize_clicked(self, button):
+        """Handle Normalize button click."""
+        self._apply_pending_edit()
+        total = self.get_total_mass_fraction()
+        if total <= 0.0:
+            self._show_error("There are no mass fractions to normalize")
+            return
+
+        if abs(total - 1.0) > NORMALIZE_CONFIRM_THRESHOLD:
+            dialog = Gtk.MessageDialog(
+                transient_for=self.get_toplevel(),
+                flags=0,
+                message_type=Gtk.MessageType.QUESTION,
+                buttons=Gtk.ButtonsType.YES_NO,
+                text=f"The mass fractions sum to {total:.4f}. Normalize anyway?"
+            )
+            dialog.format_secondary_text(
+                f"Every mass fraction will be multiplied by {1.0 / total:.4f}. "
+                "A total this far from 1 can mean that a phase is missing or a value is mistyped."
+            )
+            response = dialog.run()
+            dialog.destroy()
+            if response != Gtk.ResponseType.YES:
+                return
+
+        self.normalize()
+
+    def normalize(self):
+        """Scale all mass fractions by the same factor so they sum to 1."""
+        total = self.get_total_mass_fraction()
+        if total <= 0.0:
+            return
+
+        for phase in self.phases:
+            phase['mass_fraction'] /= total
+
+        self._update_store_fractions()
+        self._update_clinker_total_from_phases()
+        self._update_total_label()
+        self.emit('composition-changed')
+        self.logger.info(f"Normalized mass fractions (total was {total:.6f})")
+
+    def _update_store_fractions(self):
+        """Copy all mass fractions from the internal data to the displayed list."""
+        fractions = {p['phase_name']: p['mass_fraction'] for p in self.phases}
+        # Collect the rows first: in a sorted list they move as values change
+        for row_iter in [row.iter for row in self.store]:
+            self.store[row_iter][1] = fractions[self.store[row_iter][0]]
 
     def _on_clinker_fraction_changed(self, spinner):
         """Handle clinker fraction spinner change - rescale all clinker phases."""
@@ -396,11 +494,7 @@ class PhaseCompositionEditor(Gtk.Box):
             if phase['phase_name'] in self.clinker_phase_names:
                 phase['mass_fraction'] *= scale_factor
 
-        # Update store
-        for row in self.store:
-            if row[0] in self.clinker_phase_names:
-                row[1] *= scale_factor
-
+        self._update_store_fractions()
         self._update_total_label()
         self.emit('composition-changed')
 
@@ -629,14 +723,15 @@ class PhaseCompositionEditor(Gtk.Box):
         Returns:
             (is_valid, message)
         """
+        self._apply_pending_edit()
         if not self.phases:
             return False, "No phases defined"
 
         total = self.get_total_mass_fraction()
 
-        # Allow small tolerance for floating point
-        if abs(total - 1.0) > 0.01:
-            return False, f"Mass fractions sum to {total:.4f}, should be 1.0"
+        if abs(total - 1.0) > PHASE_FRACTION_TOLERANCE:
+            return False, (f"Mass fractions sum to {total:.4f}, should be 1.0. "
+                           "Edit them, or click Normalize to scale them to 1.")
 
         return True, "Valid composition"
 
@@ -644,7 +739,7 @@ class PhaseCompositionEditor(Gtk.Box):
         """Update the total mass fraction label."""
         total = self.get_total_mass_fraction()
 
-        if abs(total - 1.0) < 0.01:
+        if abs(total - 1.0) <= PHASE_FRACTION_TOLERANCE:
             # Valid - green checkmark
             markup = f'<span foreground="green">✓ Total: {total:.4f}</span>'
         elif total > 0:

@@ -18,6 +18,10 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from app.database.base import Base
 
 
+# How far from 1.0 the phase mass fractions of a material may sum
+PHASE_FRACTION_TOLERANCE = 0.001
+
+
 # Association table for many-to-many Material <-> Tags
 material_tags = Table(
     'material_tags',
@@ -166,10 +170,9 @@ class Material(Base):
                 if phase.mass_fraction < 0 or phase.mass_fraction > 1:
                     return False, f"Phase '{phase.gem_phase_name}' has invalid fraction: {phase.mass_fraction}"
 
-        # Check total is approximately 1.0 (with tolerance for floating-point precision)
+        # Check total is approximately 1.0
         total = self.total_phase_fraction
-        TOLERANCE = 0.001  # Allow 0.1% tolerance for floating-point errors
-        if total is not None and abs(total - 1.0) > TOLERANCE:
+        if total is not None and abs(total - 1.0) > PHASE_FRACTION_TOLERANCE:
             return False, f"Total phase fraction must equal 1.0 (got {total:.6f})"
 
         return True, "Valid"

@@ -1991,7 +1991,9 @@ The gradient form held up better late in dissolution, because small fragments fa
 
 ---
 
-### Editing a material's phases can leave it permanently unsaveable
+### Editing a material's phases can leave it permanently unsaveable — LANDED 2026-12-26
+
+**Resolution.** `MaterialService.create()`/`update()` now take the phases and clinker data too, check the new set, and store everything in one transaction (`DatabaseService.get_transaction()`). Cause of the stuck state: the dialog accepted totals within 0.01, the service only within 0.001, so a total between the two was stored and then blocked every later save. Both now use `PHASE_FRACTION_TOLERANCE = 0.001`. A likely cause of the stale Belite value: with the list sorted by Mass Fraction, an edit changed a different phase (fixed). New **Normalize** button in the phase list. Tests: `tests/test_material_save.py`.
 
 **Kind:** Bug (data integrity; user-blocking).
 
@@ -2789,7 +2791,9 @@ Default moduli live in two places: `src/app/services/elastic_defaults_service.py
 
 Per-phase K and G are written into `simparams.json` without the user seeing them. Expose them (for example as a table on the Elastic page or in Preferences, like the kinetic defaults), editable, with a Reset to Defaults. Provenance matters: record edited values in the operation's config and `run_metadata.json`, and avoid the trap in the "Saved kinetic defaults silently override changed built-in defaults" entry (saved user values silently shadowing updated built-ins). Do this after the two tables above are reconciled.
 
-### Materials page: calculated mass-fraction sum is wrong
+### Materials page: calculated mass-fraction sum is wrong — LANDED 2026-12-26
+
+**Resolution.** Same fix as "Editing a material's phases can leave it permanently unsaveable". Candidate 2 was also real: a value typed into a cell was discarded if the user clicked elsewhere without pressing Enter; it is now kept. Blocked saves no longer leave a PSD record, and an edit updates the material's own PSD record instead of adding one. Orphan PSD records from earlier versions are left in place.
 
 **Kind:** Latent bug (Jeff, 2026-12-21).
 
@@ -2832,3 +2836,19 @@ Write a file listing each particle in an initial microstructure: particle id (as
    - **Version comparison needs its own parser.** Tags look like `v1.0.0-alpha.4.7`, `v1.0.0-alpha.3.1`, `v1.0.0-alpha.4`; `packaging.version` does not accept `alpha.4.7`. Compare `(major, minor, patch, stage rank, then the numeric parts)` with alpha < beta < rc < final, so `alpha.4.10` > `alpha.4.9` and `alpha.4` < `alpha.4.1`.
    - **Manual check only** to start (no check at launch): no network traffic the user did not ask for, nothing sent but the request itself (generic User-Agent, no hostname or user data). Handle offline, timeout and rate-limit (60 unauthenticated requests/hour) with a plain message, not a traceback.
    - Works the same on macOS and Windows (pure Python, `urllib`); check the bundled app has SSL certificates (PyInstaller sometimes needs `certifi`).
+
+---
+
+### Database rollback does nothing, except when saving a material
+
+**Kind:** Latent bug class (data integrity).
+
+**Identified:** 2026-12-26 (material save fix).
+
+**Symptom.** `DatabaseService.get_session()` calls `rollback()` when an operation fails, but whatever was already flushed stays in the database. Confirmed on a scratch copy: an UPDATE followed by an exception was still there afterwards.
+
+**Cause.** `database/config.py` opens SQLite with `isolation_level: None` (autocommit) and nothing issues `BEGIN`. All sessions also share one connection (`StaticPool`), so simply adding `BEGIN` to `get_session()` is unsafe: a nested session would fail, and closing any other session, even a read-only one in another thread, would roll back the open work.
+
+**Fix so far.** `DatabaseService.get_transaction()` opens its own connection with an explicit transaction. Only `MaterialService.create()` and `update()` use it.
+
+**Remaining.** Move the other multi-step writes to `get_transaction()` (mix designs, operations, gradings, composite and clinker materials, migrations), checking each for nested sessions.

@@ -12,9 +12,8 @@ import logging
 from typing import Optional, List, Dict
 
 from app.services.material_service import MaterialService
-from app.services.psd_data_service import PSDDataService
 from app.services.microstructure_service import MicrostructureService
-from app.models import MaterialCreate, MaterialUpdate, PSDDataCreate
+from app.models import MaterialCreate, MaterialUpdate
 from app.widgets.phase_composition_editor import PhaseCompositionEditor
 from app.widgets.unified_psd_widget import UnifiedPSDWidget
 
@@ -45,7 +44,6 @@ class MaterialDialog(Gtk.Dialog):
         super().__init__(title=title, transient_for=parent, flags=0)
 
         self.material_service = material_service
-        self.psd_data_service = PSDDataService(material_service.db_service)
         # Use provided microstructure_service or create a fallback one
         self.microstructure_service = microstructure_service or MicrostructureService(material_service.db_service)
         self.mode = mode
@@ -676,14 +674,12 @@ class MaterialDialog(Gtk.Dialog):
             ssa = self.ssa_spinner.get_value()
             material_type = self.type_combo.get_active_id()
 
-            # Save PSD data and get ID
-            psd_dict = self.psd_widget.get_material_data_dict()
-            psd_create = PSDDataCreate(**psd_dict)
-            psd_response = self.psd_data_service.create_psd_data(psd_create)
-            if not psd_response:
-                self._show_error("Failed to save PSD data")
-                return False
-            psd_id = psd_response.id
+            # PSD fields; None clears a parameter left over from another PSD model
+            psd_fields = dict.fromkeys(
+                ('psd_mode', 'psd_d50', 'psd_n', 'psd_dmax', 'psd_median',
+                 'psd_spread', 'psd_exponent', 'psd_custom_points')
+            )
+            psd_fields.update(self.psd_widget.get_material_data_dict())
 
             buffer = self.desc_textview.get_buffer()
             desc = buffer.get_text(buffer.get_start_iter(), buffer.get_end_iter(), False)
@@ -704,11 +700,20 @@ class MaterialDialog(Gtk.Dialog):
                     for p in phase_composition
                 ]
             else:
-                phase_compositions = None
+                phase_compositions = []
 
             # Validate clinker surface fractions
+            surface_fractions = None
+            correlations = None
             if material_type == "clinker":
-                total = sum(s.get_value() for s in self.clinker_spinners.values())
+                surface_fractions = {
+                    key: spinner.get_value()
+                    for key, spinner in self.clinker_spinners.items()
+                }
+                correlations = {
+                    key: data for key, data in self.correlation_file_paths.items() if data
+                }
+                total = sum(surface_fractions.values())
                 if abs(total - 1.0) > 0.01:
                     self._show_error(f"Clinker surface fractions must sum to 1.0 (currently {total:.4f})")
                     return False
@@ -730,32 +735,18 @@ class MaterialDialog(Gtk.Dialog):
                         tags=tags,
                         specific_gravity=sg,
                         specific_surface_area=ssa if ssa > 0 else None,
-                        psd_data_id=psd_id,
+                        **psd_fields,
                         description=desc if desc else None,
                         is_clinker=True,
                         particle_shape_type=particle_shape_type,
                         particle_shape_set=particle_shape_set
                     )
-                    surface_fractions = {
-                        key: spinner.get_value()
-                        for key, spinner in self.clinker_spinners.items()
-                    }
                     created_material = self.material_service.create(
                         material_data,
-                        phase_compositions=phase_compositions
+                        phase_compositions=phase_compositions,
+                        clinker_surface_fractions=surface_fractions,
+                        clinker_correlations=correlations
                     )
-                    self.material_service.set_clinker_surface_fractions(
-                        created_material.id, surface_fractions
-                    )
-
-                    # Save correlation functions
-                    for corr_key, corr_data in self.correlation_file_paths.items():
-                        if corr_data:
-                            self.material_service.set_clinker_correlation(
-                                created_material.id, corr_key, corr_data
-                            )
-                            self.logger.info(f"Saved {corr_key} correlation ({len(corr_data)} bytes)")
-
                     self.material_name = created_material.name
                 else:
                     # Create simple material
@@ -766,7 +757,7 @@ class MaterialDialog(Gtk.Dialog):
                         tags=tags,
                         specific_gravity=sg,
                         specific_surface_area=ssa if ssa > 0 else None,
-                        psd_data_id=psd_id,
+                        **psd_fields,
                         description=desc if desc else None,
                         has_clinker=has_clinker,
                         clinker_source_id=self.clinker_source_id,
@@ -790,7 +781,7 @@ class MaterialDialog(Gtk.Dialog):
                     tags=tags,
                     specific_gravity=sg,
                     specific_surface_area=ssa if ssa > 0 else None,
-                    psd_data_id=psd_id,
+                    **psd_fields,
                     description=desc if desc else None,
                     is_clinker=(material_type == "clinker"),
                     has_clinker=has_clinker,
@@ -798,49 +789,13 @@ class MaterialDialog(Gtk.Dialog):
                     particle_shape_type=particle_shape_type,
                     particle_shape_set=particle_shape_set
                 )
-                updated_material = self.material_service.update(self.material.id, material_data)
-
-                # Update phases separately (clear and re-add)
-                if phase_compositions is not None:
-                    # Get current phases directly from database to avoid lazy-loading issues
-                    current_phases = self.material_service.get_phases_as_dicts(self.material.id)
-
-                    # Remove all existing phases
-                    for phase in current_phases:
-                        self.material_service.remove_phase(self.material.id, phase['gem_phase_name'])
-
-                    # Add new phases (skip validation until all are added)
-                    for phase_comp in phase_compositions:
-                        self.material_service.add_phase(
-                            self.material.id,
-                            phase_comp['gem_phase_name'],
-                            phase_comp['mass_fraction'],
-                            validate_total=False  # Skip intermediate validation
-                        )
-
-                    # Validate total composition after all phases are added
-                    is_valid, msg = self.material_service.validate_material(self.material.id)
-                    if not is_valid:
-                        raise Exception(msg)
-
-                # Update clinker surface fractions and correlations
-                if material_type == "clinker":
-                    surface_fractions = {
-                        key: spinner.get_value()
-                        for key, spinner in self.clinker_spinners.items()
-                    }
-                    self.material_service.set_clinker_surface_fractions(
-                        self.material.id, surface_fractions
-                    )
-
-                    # Update correlation functions
-                    for corr_key, corr_data in self.correlation_file_paths.items():
-                        if corr_data:
-                            self.material_service.set_clinker_correlation(
-                                self.material.id, corr_key, corr_data
-                            )
-                            self.logger.info(f"Updated {corr_key} correlation ({len(corr_data)} bytes)")
-
+                updated_material = self.material_service.update(
+                    self.material.id,
+                    material_data,
+                    phase_compositions=phase_compositions,
+                    clinker_surface_fractions=surface_fractions,
+                    clinker_correlations=correlations
+                )
                 self.material_name = updated_material.name
                 self.logger.info(f"Updated {material_type} material: {self.material_name}")
 

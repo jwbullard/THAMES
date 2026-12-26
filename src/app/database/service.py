@@ -12,7 +12,7 @@ from sqlalchemy import create_engine, event, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import SQLAlchemyError, IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
-from sqlalchemy.pool import StaticPool
+from sqlalchemy.pool import NullPool, StaticPool
 
 from app.database.config import DatabaseConfig, default_config
 from app.database.base import Base, SessionLocal
@@ -28,6 +28,7 @@ class DatabaseService:
         
         self._engine: Optional[Engine] = None
         self._sessionmaker: Optional[sessionmaker] = None
+        self._transaction_sessionmaker: Optional[sessionmaker] = None
         self._is_initialized = False
         
         self.logger.info(f"Database service initialized with: {self.config.database_url}")
@@ -63,7 +64,7 @@ class DatabaseService:
             
             # Configure SQLite for better performance and reliability
             if 'sqlite' in url:
-                self._configure_sqlite()
+                self._configure_sqlite(self._engine)
             
             self.logger.info("Database engine created successfully")
             
@@ -71,9 +72,9 @@ class DatabaseService:
             self.logger.error(f"Failed to create database engine: {e}")
             raise
     
-    def _configure_sqlite(self) -> None:
+    def _configure_sqlite(self, engine: Engine) -> None:
         """Configure SQLite-specific settings."""
-        @event.listens_for(self._engine, "connect")
+        @event.listens_for(engine, "connect")
         def set_sqlite_pragma(dbapi_connection, connection_record):
             cursor = dbapi_connection.cursor()
             # Enable foreign key constraints
@@ -217,6 +218,45 @@ class DatabaseService:
         finally:
             session.close()
     
+    @contextmanager
+    def get_transaction(self) -> Generator[Session, None, None]:
+        """
+        Get a session whose writes are all saved together or not at all.
+
+        get_session() cannot undo anything: its connection is in SQLite
+        autocommit mode, so each statement is permanent as soon as it is
+        flushed. This session uses a connection of its own, because the shared
+        one is also used (and rolled back) by other sessions and threads, and
+        opens an explicit transaction on it.
+        """
+        if not self._is_initialized:
+            self.initialize_database()
+
+        if self._transaction_sessionmaker is None:
+            engine = create_engine(
+                self.config.database_url,
+                poolclass=NullPool,
+                connect_args=self.config.engine_config['connect_args']
+            )
+            self._configure_sqlite(engine)
+
+            @event.listens_for(engine, "begin")
+            def begin_transaction(connection):
+                connection.exec_driver_sql("BEGIN IMMEDIATE")
+
+            self._transaction_sessionmaker = sessionmaker(bind=engine, **self.config.session_config)
+
+        session = self._transaction_sessionmaker()
+        try:
+            yield session
+            session.commit()
+        except Exception as e:
+            session.rollback()
+            self.logger.error(f"Database transaction rolled back: {e}")
+            raise
+        finally:
+            session.close()
+
     @contextmanager
     def get_read_only_session(self) -> Generator[Session, None, None]:
         """Get a read-only database session."""
