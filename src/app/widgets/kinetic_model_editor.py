@@ -571,7 +571,7 @@ class KineticModelEditorDialog(Gtk.Dialog):
         if kinetic_type == "ParrotKilloh":
             return self.kinetic_defaults.PARROT_KILLOH_DEFAULTS.get("Alite")
         elif kinetic_type == "Standard":
-            return self.kinetic_defaults.STANDARD_DEFAULTS.get("Gypsum")
+            return self.kinetic_defaults.get_standard_template(self.phase_name)
         elif kinetic_type == "Pozzolanic":
             return self.kinetic_defaults.POZZOLANIC_DEFAULTS.get("Quartz")
         return None

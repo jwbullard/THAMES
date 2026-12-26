@@ -272,6 +272,19 @@ class TestKineticDefaultsService:
         assert service.is_cement_component("Arcanite") is True
         assert service.is_cement_component("Thenardite") is True
 
+    def test_alkali_sulfates_default_to_thermodynamic(self, service):
+        """Arcanite and Thenardite have no default rate law."""
+        for name in ("Arcanite", "Thenardite"):
+            assert service._get_builtin_kinetics(name) is None
+            # Switching to Standard starts from their own parameters
+            template = service.get_standard_template(name)
+            assert template.dissolutionRateConst == 3.0e-6
+        gypsum = service.STANDARD_DEFAULTS["Gypsum"]
+        assert service.get_standard_template("Calcite") is gypsum
+        # The calcium sulfates stay kinetic
+        for name in ("Gypsum", "Bassanite", "Anhydrite"):
+            assert service._get_builtin_kinetics(name) is not None
+
     def test_is_cement_component_pozzolans(self, service):
         """Test that pozzolans are NOT cement components."""
         assert service.is_cement_component("Quartz") is False

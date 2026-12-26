@@ -1226,7 +1226,7 @@ Icon not found: 48-statistics (tried all sizes)
 
 ---
 
-### Default kinetic type for soluble sulfates (Arcanite, Thenardite) should be Thermodynamic, not Standard
+### Default kinetic type for soluble sulfates (Arcanite, Thenardite) should be Thermodynamic, not Standard — DONE 2026-12-26
 
 **Identified:** 2026-09-16 (Session 66, alpha-3 smoke test on cem151-fa-1 hydration).
 
@@ -1245,6 +1245,13 @@ Icon not found: 48-statistics (tried all sizes)
 **Open question (S81): does the default change misrepresent occluded alkali sulfates?** Jeff is not fully comfortable with Thermodynamic control even for Arcanite and Thenardite. In a real microstructure, alkali-sulfate grains can be occluded within another solid phase and cannot dissolve until hydration exposes them to pore fluid. Under Kinetic control, the lattice respects that, because only sites in contact with water dissolve. Thermodynamic dispatch hands the whole amount to GEMS at once, so occluded grains dissolve immediately, releasing alkalis and sulfate earlier than they could physically. Two things to settle before changing the default: (1) how much of the alkali sulfate is typically occluded in a realistic starting microstructure, and whether early release of it measurably changes pore-solution pH, sulfate balance or AFt/AFm timing; (2) whether the voxel-floor fix alone removes the late-age stall that motivated this entry. If it does, the main reason to change the default disappears and Standard kinetics can stay, keeping the occlusion behavior.
 
 **Update (S81): the voxel floor has landed (`243c616`), so question (2) can now be tested.** Both S81 verification runs had Arcanite and Thenardite on Thermodynamic already, so they do not answer it. Rerun the S66 case (cem151-fa-1, 28 d) with Arcanite and Thenardite on Standard and check that it completes without the late-age collapse. Alpha-4's release notes no longer recommend the Thermodynamic workaround.
+
+**DONE (2026-12-26, alpha.5).** Both S81 questions were tested with backend 6.0.3 on four pastes, 28 d, Standard against Thermodynamic: cem151 + fly ash (the S66 case, 50^3), cem151 w/c 0.443 saturated, cem151 w/c 0.32 sealed, and MyDemoPaste (cement152) sealed.
+- **(2) Stall.** Gone. All four Standard runs completed (525-676 cycles, smallest step after 24 h 0.02 h), so the stall is no longer a reason for the change.
+- **(1) Occlusion.** 17-56 % of the Arcanite starts with no path to water, but Thermodynamic does **not** release it at once. When the lattice cannot dissolve the voxels GEMS asks for, `Controller::doCycle` sets a DC lower limit and reruns GEMS, so K2SO4 moles track the Arcanite voxels throughout (fly-ash paste: 48 % of it still solid at 0.1 h, 20 % at 24 h).
+- **What differs.** Standard dissolves exposed Arcanite over hours instead of minutes. At 0.1 h, dissolved K is 6.7-29 mM (Standard) against 41-180 mM (Thermodynamic). DOR at 1 h is 11-20 % lower (relative) with Thermodynamic; from 72 h on, DOR agrees within 0.002. Setting times shift by up to 0.28 h, inside the known seed noise (0.46 h).
+
+`KineticDefaultsService.ALKALI_SULFATE_STANDARD` keeps the old rate constants as the starting values if a user switches back to Standard. Gypsum, Bassanite and Anhydrite are unchanged.
 
 **Files.** Wherever the alpha-2/-3 default kinetic types are seeded (likely `config/kinetic_defaults.json` or a Python literal in `src/app/services/kinetic_preferences_service.py`). Confirm the pencil-edit dialog reads-then-writes the same file so users can override on either side.
 
@@ -2854,3 +2861,17 @@ Write a file listing each particle in an initial microstructure: particle id (as
 **Fix so far.** `DatabaseService.get_transaction()` opens its own connection with an explicit transaction. Only `MaterialService.create()` and `update()` use it.
 
 **Remaining.** Move the other multi-step writes to `get_transaction()` (mix designs, operations, gradings, composite and clinker materials, migrations), checking each for nested sessions.
+
+---
+
+### Fully buried phases get a surface area of 1 m2/100 g in the kinetic models
+
+**Kind:** Latent bug class (backend).
+
+**Identified:** 2026-12-26 (alkali-sulfate default change).
+
+**Symptom.** `StandardKineticModel.cc:201,502` and `SaturatingRateModel.cc:135,343` replace a surface area below 1e-9 with `area = 1.0`. A phase whose remaining voxels are all buried has zero exposed area, so it is given a large one: Arcanite *starts* at 0.13-0.64 m2/100 g in four test pastes. The rate should be zero. The likely effects are unwanted dissolution requests and DC-depletion clamp warnings (78 for Arcanite in the fly-ash run on Standard); how much, if at all, it changes results has not been measured.
+
+**Affects** Gypsum, Bassanite, Anhydrite and any phase set to Standard or Saturating Rate, late in their dissolution.
+
+**Proposed fix.** Return zero rate when the phase has mass but no exposed area. The fallback also lets an absent phase precipitate from zero area, so keep that case separate. Check `PozzolanicModel.cc:280,615` too.

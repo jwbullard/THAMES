@@ -125,6 +125,15 @@ class KineticDefaultsService:
             activationEnergy=40000.0,
             loi=0.0
         ),
+    }
+
+    # Alkali sulfates dissolve in minutes, so by default they have no rate law:
+    # GEMS decides how much dissolves each cycle (Thermodynamic). Grains buried
+    # in other solids still wait for exposure, because the backend holds back
+    # whatever the lattice cannot dissolve (Controller::doCycle sets a DC lower
+    # limit and reruns GEMS). These parameters are used only if the user
+    # switches one of them to Standard.
+    ALKALI_SULFATE_STANDARD: Dict[str, StandardKinetics] = {
         "Arcanite": StandardKinetics(
             dissolutionRateConst=3.0e-6,
             diffusionRateConstEarly=5.0e-6,
@@ -667,6 +676,11 @@ class KineticDefaultsService:
         # Fall back to built-in defaults
         return self._get_builtin_kinetics(phase_name)
 
+    def get_standard_template(self, phase_name: str) -> StandardKinetics:
+        """Starting parameters when the user switches a phase to Standard."""
+        return self.ALKALI_SULFATE_STANDARD.get(
+            phase_name, self.STANDARD_DEFAULTS["Gypsum"])
+
     def _user_set_thermodynamic(self, phase_name: str) -> bool:
         """Check if user explicitly set this phase to Thermodynamic (no kinetics).
 
@@ -931,8 +945,10 @@ class KineticDefaultsService:
         if phase_name in self.PARROT_KILLOH_DEFAULTS:
             return True
 
-        # Sulfate phases (including alkali sulfates Arcanite and Thenardite)
-        if phase_name in self.STANDARD_DEFAULTS:
+        # Sulfate phases (including alkali sulfates Arcanite and Thenardite,
+        # which dissolve during hydration but have no default rate law)
+        if (phase_name in self.STANDARD_DEFAULTS
+                or phase_name in self.ALKALI_SULFATE_STANDARD):
             return True
 
         # Pozzolanic phases

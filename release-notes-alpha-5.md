@@ -23,6 +23,8 @@ THAMES 1.0.0-alpha.5 - Release Notes
 
   7. **The link at the bottom right of the window opens the THAMES GitHub page** instead of the Texas A&M University home page.
 
+  8. **Arcanite (K2SO4) and Thenardite (Na2SO4) are now Thermodynamic by default** instead of Standard. **This changes early-age results.** These salts dissolve in minutes, but the old rate constants spread their dissolution over several hours. In four test pastes, dissolved potassium at 6 minutes rose 6- to 7-fold and sulfate 2- to 4-fold, and the overall degree of reaction at 1 hour fell by 11-20 % of its value. After 3 days the degree of reaction and hydrate volumes are essentially unchanged. Grains buried inside other solids still dissolve only once they are exposed. To keep the old behavior, set the phase to Standard with the pencil icon on the Hydration page. Operations loaded from a previous run, and defaults saved in Preferences, keep the settings they were saved with.
+
 ### Known Limitations
 
   (none yet)
