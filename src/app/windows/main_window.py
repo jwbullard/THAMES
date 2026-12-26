@@ -7,7 +7,9 @@ The primary application window for the THAMES GTK3 desktop application.
 
 import gi
 import logging
+import threading
 import time
+import webbrowser
 from datetime import datetime
 from typing import TYPE_CHECKING, Optional, Dict, Any
 import json
@@ -20,6 +22,7 @@ from app.utils.icon_utils import create_icon_image
 if TYPE_CHECKING:
     from app.application import VCCTLApplication
 
+from app.resources import app_info
 from app.services.service_container import get_service_container
 from app.windows.panels import MaterialsPanel, MixDesignPanel, MicrostructurePanel, HydrationPanel, ElasticModuliPanel, FileManagementPanel, OperationsMonitoringPanel, ResultsPanel
 from app.utils.error_handling import get_error_handler, ErrorCategory, ErrorSeverity
@@ -28,6 +31,7 @@ from app.ui import create_ui_polish_manager, UIPolishManager
 from app.help import create_help_system, HelpManager, HelpDialog, TooltipManager
 from app.help.documentation_viewer import get_documentation_viewer
 from app.utils.icon_utils import set_image_custom_icon
+from app.utils.update_check import Release, UpdateCheckError, check_for_update
 
 
 class VCCTLMainWindow(Gtk.ApplicationWindow):
@@ -289,6 +293,10 @@ class VCCTLMainWindow(Gtk.ApplicationWindow):
 
         help_submenu.append(Gtk.SeparatorMenuItem())
 
+        self.update_item = Gtk.MenuItem(label="Check for Updates")
+        self.update_item.connect('activate', self._on_check_for_updates_clicked)
+        help_submenu.append(self.update_item)
+
         about_item = Gtk.MenuItem(label="About THAMES")
         about_item.connect('activate', self._on_about_clicked)
         help_submenu.append(about_item)
@@ -369,12 +377,12 @@ class VCCTLMainWindow(Gtk.ApplicationWindow):
         separator = Gtk.Separator(orientation=Gtk.Orientation.VERTICAL)
         status_container.pack_start(separator, False, False, 5)
         
-        # University attribution with clickable link
-        university_button = Gtk.LinkButton(uri="https://www.tamu.edu/", label="Texas A&M University")
-        university_button.set_margin_right(10)
-        university_button.set_tooltip_text("Texas A&M University\nClick to visit university website")
-        university_button.set_relief(Gtk.ReliefStyle.NONE)  # Remove button appearance
-        status_container.pack_end(university_button, False, False, 0)
+        # Link to the THAMES GitHub page
+        github_button = Gtk.LinkButton(uri=app_info.APP_WEBSITE, label="THAMES on GitHub")
+        github_button.set_margin_right(10)
+        github_button.set_tooltip_text("Releases, documentation and bug reports")
+        github_button.set_relief(Gtk.ReliefStyle.NONE)  # Remove button appearance
+        status_container.pack_end(github_button, False, False, 0)
         
         # Version info
         version_label = Gtk.Label(label=f"v{self.app.app_version}")
@@ -695,6 +703,55 @@ class VCCTLMainWindow(Gtk.ApplicationWindow):
         doc_viewer = get_documentation_viewer()
         doc_viewer.open_user_guide(None, self)
     
+    def _on_check_for_updates_clicked(self, widget: Gtk.Widget) -> None:
+        """Look for a newer release on GitHub without blocking the window."""
+        self.update_item.set_sensitive(False)
+        self.update_status("Checking for updates...")
+
+        def check():
+            release, error = None, None
+            try:
+                release = check_for_update()
+            except UpdateCheckError as e:
+                self.logger.warning(f"Update check failed: {e} ({e.__cause__})")
+                error = str(e)
+            except Exception as e:
+                self.logger.exception("Update check failed")
+                error = str(e)
+            GLib.idle_add(self._show_update_result, release, error)
+
+        threading.Thread(target=check, daemon=True).start()
+
+    def _show_update_result(self, release: Optional[Release], error: Optional[str]) -> None:
+        """Show the result of an update check."""
+        self.update_item.set_sensitive(True)
+        self._clear_status_message()
+
+        if error:
+            title, detail = "Could not check for updates", error
+        elif release:
+            title = f"THAMES {release.version} is available"
+            detail = (f"You have version {app_info.APP_VERSION}. The release page has the "
+                      "download and the release notes.")
+        else:
+            title, detail = "THAMES is up to date", f"You have version {app_info.APP_VERSION}."
+
+        dialog = Gtk.MessageDialog(
+            transient_for=self,
+            modal=True,
+            message_type=Gtk.MessageType.WARNING if error else Gtk.MessageType.INFO,
+            text=title
+        )
+        dialog.format_secondary_text(detail)
+        dialog.add_button("Close", Gtk.ResponseType.CLOSE)
+        if release:
+            dialog.add_button("Open Release Page", Gtk.ResponseType.OK)
+            dialog.set_default_response(Gtk.ResponseType.OK)
+        response = dialog.run()
+        dialog.destroy()
+        if response == Gtk.ResponseType.OK:
+            webbrowser.open(release.url)
+
     def _on_about_clicked(self, widget: Gtk.Widget) -> None:
         """Show about dialog."""
         self._show_about_dialog()

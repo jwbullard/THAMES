@@ -2826,7 +2826,9 @@ Eventually allow an optional threshold that classifies C-S-H voxels into low-den
 
 Write a file listing each particle in an initial microstructure: particle id (as in the `.pimg` image), phase, and centroid. Under periodic boundaries a particle can wrap around the box, so compute the centroid with periodic unwrapping (for example the circular-mean method), not a plain average of voxel coordinates. Voxel count (volume) per particle is cheap to add at the same time. micgen knows the particles while placing them; computing from `.pimg` after the fact also works for existing microstructures.
 
-### Status-bar link to GitHub; "Check for Updates" in the menu
+### Status-bar link to GitHub; "Check for Updates" in the menu — LANDED 2026-12-26
+
+**Resolution.** Status-bar link "THAMES on GitHub"; Help > Check for Updates (`src/app/utils/update_check.py`, tests in `tests/test_update_check.py`). Uses `certifi` in addition to the system certificates, because the packaged macOS app looks for them under `/opt/homebrew`. **Still to check at the alpha.5 build:** Check for Updates in the packaged app on both platforms.
 
 **Kind:** Feature, UI only (Jeff, 2026-12-23). Small; can go before the other items.
 

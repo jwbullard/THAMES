@@ -1,0 +1,28 @@
+THAMES 1.0.0-alpha.5 - Release Notes
+=============================================
+
+(working draft)
+
+### Fixes since alpha-4.7
+
+  1. **Materials page: a material can no longer become impossible to save.** If the phase mass fractions of a material summed to between 0.001 and 0.01 away from 1, the material was stored but every later attempt to save it failed with "Total phase fraction must equal 1.0", whatever you entered. Materials in that state can now be corrected in the dialog and saved. A save that fails now leaves the stored material exactly as it was.
+
+  2. **Materials page: edits to mass fractions are no longer lost or misplaced.** A value typed into the phase list was discarded if you clicked elsewhere without pressing Enter. With the list sorted by Mass Fraction, editing one phase could change a different one. **If you have edited a material with the list sorted that way, check its phase fractions.**
+
+  3. **Materials page: removing every phase from a material is now saved.** The old phases used to be kept without a message.
+
+### New since alpha-4.7
+
+  4. **Materials page: Normalize.** A new button below the phase list scales all mass fractions by the same factor so that they sum to 1. If the total is more than 0.05 away from 1 it asks first, because a phase may be missing or a value mistyped.
+
+  5. **Check for Updates.** This new item in the Help menu looks on GitHub for a newer version of THAMES and offers to open its release page. THAMES checks only when you ask, sends no information about you or your work, and does not download or install anything.
+
+### Changed since alpha-4.7
+
+  6. **Materials page: phase mass fractions must sum to 1 within 0.001.** The dialog used to show a green check for totals within 0.01. Use Normalize if a total is now rejected.
+
+  7. **The link at the bottom right of the window opens the THAMES GitHub page** instead of the Texas A&M University home page.
+
+### Known Limitations
+
+  (none yet)

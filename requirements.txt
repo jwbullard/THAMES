@@ -29,6 +29,10 @@ PyGObject>=3.52.3; sys_platform != "darwin"
 SQLAlchemy>=2.0.0        # ORM for database operations
 alembic>=1.12.0          # Database migrations
 
+# SSL certificates for Check for Updates in the packaged macOS app. Not needed on
+# Windows, which uses the system certificate store.
+certifi; sys_platform != "win32"
+
 # Data Processing and Validation
 pandas>=2.0.0            # Data manipulation and analysis
 numpy>=1.24.0            # Numerical computing
