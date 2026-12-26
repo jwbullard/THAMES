@@ -1675,7 +1675,7 @@ class MixDesignPanel(Gtk.Box):
                     except (ValueError, TypeError):
                         pass
                     material_type = MaterialType.CEMENT  # Use CEMENT as default for THAMES materials
-                    self.logger.info(f"COMPONENT DEBUG: {name} - mass={mass_kg}, sg={sg}")
+                    self.logger.debug(f"COMPONENT DEBUG: {name} - mass={mass_kg}, sg={sg}")
 
                     # Convert kg to mass fraction (relative to total solid mass, excluding water)
                     mass_fraction = mass_kg / total_solid_mass
@@ -1756,13 +1756,13 @@ class MixDesignPanel(Gtk.Box):
             
             # Log validation success
             total_mass_fraction = sum(comp.mass_fraction for comp in components)
-            self.logger.info(f"Mass fraction validation passed: {total_mass_fraction:.6f} = 1.000")
+            self.logger.debug(f"Mass fraction validation passed: {total_mass_fraction:.6f} = 1.000")
             
             # Create mix design
             # Note: Water is NOT added as a separate component since it's handled via total_water_content
             # total_water_content should be the water mass fraction relative to solids only (for genmic calculations)
             water_mass_fraction_to_solids = water_mass / total_solid_mass if total_solid_mass > 0 else 0.0
-            self.logger.info(f"WATER DEBUG: water_mass={water_mass}, total_solid_mass={total_solid_mass}, water_fraction={water_mass_fraction_to_solids:.6f}")
+            self.logger.debug(f"WATER DEBUG: water_mass={water_mass}, total_solid_mass={total_solid_mass}, water_fraction={water_mass_fraction_to_solids:.6f}")
             
             mix_design = MixDesign(
                 name=mix_name,

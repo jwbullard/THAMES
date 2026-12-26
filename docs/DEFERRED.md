@@ -1345,7 +1345,7 @@ Ti and P are not ICs in the current database (lunar regolith would need them too
 
 ---
 
-### UI log grows without bound: 249 MB from per-second and per-keystroke INFO logging
+### UI log grows without bound: 249 MB from per-second and per-keystroke INFO logging — DONE 2026-12-26
 
 **Identified:** 2026-09-23 (Session 71, while diagnosing the Mix Design aggregate trap).
 
@@ -1365,6 +1365,8 @@ Ti and P are not ICs in the current database (lunar regolith would need them too
 4. Consider a user-visible "Open log folder" / "Clear log" action in Help, since testers currently have no way to reset a bloated log.
 
 **Impact.** Not a correctness issue, but it slows crash diagnosis (the thing these logs exist for), wastes disk on tester machines, and made the Session 71 emergency diagnosis slower than it needed to be. Item 1 alone is a one-line change worth taking early.
+
+**DONE.** Rotation (10 MB, 3 backups) and the per-poll lines were fixed in alpha-4.2 (`0d2b00bb`); the log then grew about 1 MB in seven weeks. 2026-12-26 (alpha.5): `app/utils/log_files.py` trims logs left over from before rotation (Jeff's `thames.log.1` was 378 MB) at startup, and the last three per-edit Mix Design lines are DEBUG. Item 4 is covered by Export Logs (alpha-4.4). Not covered: the backend's own `thames.log` in each operation folder, about 10 MB for a normal 28 d run and up to 280 MB for old stalled runs.
 
 ### Autogenous shrinkage from a fixed-volume RVE
 

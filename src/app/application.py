@@ -71,8 +71,11 @@ class VCCTLApplication(Gtk.Application):
         # Rotate so the log can't grow without bound (it reached ~380 MB from
         # per-second monitoring chatter): 10 MB x (1 + 3 backups) at most.
         from logging.handlers import RotatingFileHandler
+        from app.utils.log_files import trim_oversized_logs
+        max_log_bytes = 10 * 1024 * 1024
+        trim_oversized_logs(log_file, max_log_bytes)
         file_handler = RotatingFileHandler(
-            log_file, mode='a', maxBytes=10 * 1024 * 1024, backupCount=3,
+            log_file, mode='a', maxBytes=max_log_bytes, backupCount=3,
             encoding='utf-8')
         stream_handler = logging.StreamHandler(sys.stdout)
         logging.basicConfig(
