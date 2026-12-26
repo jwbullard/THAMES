@@ -13,19 +13,21 @@ THAMES 1.0.0-alpha.5 - Release Notes
 
   4. **Old oversized log files are cut down.** Before alpha-4.2, `thames.log` could grow to hundreds of MB, and that old file stayed on disk as `thames.log.1`. At startup THAMES now shortens any application log over 20 MB to its most recent 10 MB. Logs inside operation folders are not touched.
 
+  5. **Database problems at startup are now logged.** When a new version updates your database at startup and that update fails, the error is written to `thames.log`. Before, it was lost, so there was nothing to send with a bug report.
+
 ### New since alpha-4.7
 
-  5. **Materials page: Normalize.** A new button below the phase list scales all mass fractions by the same factor so that they sum to 1. If the total is more than 0.05 away from 1 it asks first, because a phase may be missing or a value mistyped.
+  6. **Materials page: Normalize.** A new button below the phase list scales all mass fractions by the same factor so that they sum to 1. If the total is more than 0.05 away from 1 it asks first, because a phase may be missing or a value mistyped.
 
-  6. **Check for Updates.** This new item in the Help menu looks on GitHub for a newer version of THAMES and offers to open its release page. THAMES checks only when you ask, sends no information about you or your work, and does not download or install anything.
+  7. **Check for Updates.** This new item in the Help menu looks on GitHub for a newer version of THAMES and offers to open its release page. THAMES checks only when you ask, sends no information about you or your work, and does not download or install anything.
 
 ### Changed since alpha-4.7
 
-  7. **Materials page: phase mass fractions must sum to 1 within 0.001.** The dialog used to show a green check for totals within 0.01. Use Normalize if a total is now rejected.
+  8. **Materials page: phase mass fractions must sum to 1 within 0.001.** The dialog used to show a green check for totals within 0.01. Use Normalize if a total is now rejected.
 
-  8. **The link at the bottom right of the window opens the THAMES GitHub page** instead of the Texas A&M University home page.
+  9. **The link at the bottom right of the window opens the THAMES GitHub page** instead of the Texas A&M University home page.
 
-  9. **Arcanite (K2SO4) and Thenardite (Na2SO4) are now Thermodynamic by default** instead of Standard. **This changes early-age results.** These salts dissolve in minutes, but the old rate constants spread their dissolution over several hours. In four test pastes, dissolved potassium at 6 minutes rose 6- to 7-fold and sulfate 2- to 4-fold, and the overall degree of reaction at 1 hour fell by 11-20 % of its value. After 3 days the degree of reaction and hydrate volumes are essentially unchanged. Grains buried inside other solids still dissolve only once they are exposed. To keep the old behavior, set the phase to Standard with the pencil icon on the Hydration page. Operations loaded from a previous run, and defaults saved in Preferences, keep the settings they were saved with.
+  10. **Arcanite (K2SO4) and Thenardite (Na2SO4) are now Thermodynamic by default** instead of Standard. **This changes early-age results.** These salts dissolve in minutes, but the old rate constants spread their dissolution over several hours. In four test pastes, dissolved potassium at 6 minutes rose 6- to 7-fold and sulfate 2- to 4-fold, and the overall degree of reaction at 1 hour fell by 11-20 % of its value. After 3 days the degree of reaction and hydrate volumes are essentially unchanged. Grains buried inside other solids still dissolve only once they are exposed. To keep the old behavior, set the phase to Standard with the pencil icon on the Hydration page. Operations loaded from a previous run, and defaults saved in Preferences, keep the settings they were saved with.
 
 ### Known Limitations
 

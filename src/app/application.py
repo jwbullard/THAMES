@@ -52,38 +52,12 @@ class VCCTLApplication(Gtk.Application):
     def _setup_logging(self) -> None:
         """Setup application logging.
 
-        Always write to a file in the user data dir so packaged builds
-        (console=False, stdout discarded) leave a trace when something
-        goes wrong. Resolve the path the same way app_info.py does to
-        avoid a circular import.
+        main.py has already started it, so that messages from the imports
+        above are recorded. Repeating it here drops any handlers added by
+        third-party imports since then.
         """
-        import os
-        from pathlib import Path
-        if os.name == 'nt':
-            logs_dir = Path(os.environ.get('LOCALAPPDATA', Path.home() / 'AppData' / 'Local')) / 'THAMES' / 'logs'
-        elif os.name == 'posix' and os.uname().sysname == 'Darwin':
-            logs_dir = Path.home() / 'Library' / 'Application Support' / 'THAMES' / 'logs'
-        else:
-            logs_dir = Path.home() / '.local' / 'share' / 'THAMES' / 'logs'
-        logs_dir.mkdir(parents=True, exist_ok=True)
-        log_file = logs_dir / 'thames.log'
-
-        # Rotate so the log can't grow without bound (it reached ~380 MB from
-        # per-second monitoring chatter): 10 MB x (1 + 3 backups) at most.
-        from logging.handlers import RotatingFileHandler
-        from app.utils.log_files import trim_oversized_logs
-        max_log_bytes = 10 * 1024 * 1024
-        trim_oversized_logs(log_file, max_log_bytes)
-        file_handler = RotatingFileHandler(
-            log_file, mode='a', maxBytes=max_log_bytes, backupCount=3,
-            encoding='utf-8')
-        stream_handler = logging.StreamHandler(sys.stdout)
-        logging.basicConfig(
-            level=logging.INFO,
-            format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
-            handlers=[file_handler, stream_handler],
-            force=True,  # override any earlier basicConfig (e.g. third-party imports)
-        )
+        from app.utils.log_files import setup_logging
+        log_file = setup_logging()
         self.logger = logging.getLogger('VCCTL')
         self.logger.info(f"Logging to {log_file}")
     

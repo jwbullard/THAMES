@@ -65,6 +65,11 @@ if not getattr(sys, 'frozen', False) and sys.platform == 'darwin':
         if (_brew_schemas / 'gschemas.compiled').exists():
             os.environ['GSETTINGS_SCHEMA_DIR'] = str(_brew_schemas)
 
+# Start thames.log before importing the application: the import updates the
+# database, and errors from that must reach the log file.
+from app.utils.log_files import setup_logging
+setup_logging()
+
 try:
     from app.application import VCCTLApplication
 except ImportError as e:

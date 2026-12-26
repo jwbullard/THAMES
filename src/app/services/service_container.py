@@ -70,7 +70,7 @@ class ServiceContainer:
             # Don't re-raise: keep the app launchable if migrations error out.
             # Data-integrity issues will surface downstream where the user can
             # act on them, rather than at a black-screen startup failure.
-            self.logger.error(f"Migration upgrade failed at startup: {e}")
+            self.logger.exception(f"Migration upgrade failed at startup: {e}")
 
         # Initialize configuration and core services
         self._config_manager = None

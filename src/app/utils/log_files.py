@@ -1,7 +1,49 @@
-"""Keep the application's log files from taking up unbounded disk space."""
+"""The application log (thames.log): where it is, and how large it may get."""
 
+import logging
 import os
+import sys
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
+
+MAX_LOG_BYTES = 10 * 1024 * 1024
+LOG_BACKUPS = 3
+
+
+def logs_directory() -> Path:
+    """Log folder in the user's data directory (no app imports, to stay early)."""
+    if os.name == 'nt':
+        base = Path(os.environ.get('LOCALAPPDATA', Path.home() / 'AppData' / 'Local'))
+    elif sys.platform == 'darwin':
+        base = Path.home() / 'Library' / 'Application Support'
+    else:
+        base = Path.home() / '.local' / 'share'
+    return base / 'THAMES' / 'logs'
+
+
+def setup_logging() -> Path:
+    """Send log messages to thames.log and the console; returns the log path.
+
+    Must run before app.application is imported: that import creates the
+    service container, which updates the database. Errors logged before this
+    call reach only the console, which packaged builds do not have.
+    """
+    logs_dir = logs_directory()
+    logs_dir.mkdir(parents=True, exist_ok=True)
+    log_file = logs_dir / 'thames.log'
+    trim_oversized_logs(log_file, MAX_LOG_BYTES)
+    logging.basicConfig(
+        level=logging.INFO,
+        format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
+        handlers=[
+            # Rotate so the log can't grow without bound
+            RotatingFileHandler(log_file, mode='a', maxBytes=MAX_LOG_BYTES,
+                                backupCount=LOG_BACKUPS, encoding='utf-8'),
+            logging.StreamHandler(sys.stdout),
+        ],
+        force=True,  # override any earlier basicConfig (e.g. third-party imports)
+    )
+    return log_file
 
 
 def trim_oversized_logs(log_file: Path, max_bytes: int) -> None:

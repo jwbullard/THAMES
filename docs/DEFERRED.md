@@ -2611,7 +2611,7 @@ The timestep limit makes it worse. `computeKineticsBasedMaxTimestep` uses the un
 
 ---
 
-### Startup migration errors never reach `thames.log`
+### Startup migration errors never reach `thames.log` — DONE 2026-12-26
 
 **Kind:** Latent bug class (silent failure).
 
@@ -2620,6 +2620,8 @@ The timestep limit makes it worse. `computeKineticsBasedMaxTimestep` uses the un
 **Symptom.** `ServiceContainer.__init__` (`src/app/services/service_container.py:65-73`) runs `upgrade_database()` and logs any exception with `self.logger.error`, but the container is built before the file handler for `thames.log` is configured, so the message goes only to the console. In the packaged app nobody sees the console. This is how the `migration_scripts` mkdir failure (fixed in alpha-4.3, `563d949a`) stopped every migration in every packaged release since alpha-3 without a trace.
 
 **Proposed fix.** Configure file logging before the container is built, or hold the error and log it (and show a warning dialog) once logging and the main window exist. Add the startup smoke test proposed in the S63 "Startup migration wire-up" entry, run against the **bundle**, not only from source: launch with a scratch HOME on an old seed database and assert the expected migration rows.
+
+**DONE (alpha.5).** `main.py` calls `app.utils.log_files.setup_logging()` before importing the application, and `ServiceContainer` logs the traceback. `tests/test_startup_logging.py` launches the real `main.py` on a scratch user folder with a forced failure (from source; before the fix nothing was logged). Still open: a warning dialog, since users rarely read the log, and the same check on the **packaged** app at each release.
 
 ---
 
