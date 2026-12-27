@@ -561,6 +561,15 @@ Full narrative: `docs/session95_summary.md`. Commit `85ff0638` + wrap-up (pushed
 - **DEFERRED:** moduli mismatch; editable moduli; Materials mass-fraction sum not re-read after a blocked save (plus orphan PSD record per blocked save); Phase Data to markdown; LD/HD C-S-H; particle centroids; operation export/import guardrails.
 - **Dec 23:** DEFERRED adds status-bar GitHub link + Check for Updates (`1c0595bc`). Next: after the last three videos, plan the DEFERRED list.
 
+### Session 96 (Dec 26, 2026): alpha.5 fixes from the DEFERRED list; backend 6.0.4–6.0.6
+
+Full narrative: `docs/session96_summary.md`. Branch `fix/material-save-atomic` (pushed, not merged to `main`); submodule `7588d56`.
+
+- **UI:** all-or-nothing material save + Normalize; Check for Updates; Arcanite/Thenardite default Thermodynamic; questions about stale kinetics (saved defaults, Load from previous); Cement Type exchanges products + Reset to Suggested; runs followed across a THAMES restart; Create Mix explains failures and checks names. micgen fixed above ~278³.
+- **Backend 6.0.4:** buried kinetic phases have zero area. **6.0.5:** SI from the main GEMS solve (the second solve's floor put Al/Fe phases off by up to 1e5–1e9); second solve only for fixed/attack concentrations. **6.0.6:** fixed concentrations were corrected twice (`GEM_from_MT` adds `ICMoles_` to `DCMoles_`): Garrault Ca now within 0.3 %, peak Si 85.8 µM (measured 85).
+- **Loop style:** range-based when visiting a whole container; index loops when the position matters; iterators only for `find()`/erasing.
+- **Next:** Jeff's test list in the summary; then `checkICMoles` double top-up and the rest of the DEFERRED order. Rebuild both binaries on Windows. App version is bumped when alpha-5 is built.
+
 ---
 
 ## PRIORITY TASKS
