@@ -420,6 +420,7 @@ class OperationsMonitoringPanel(Gtk.Box):
         
         # Operation tracking
         self.operations: Dict[str, Operation] = {}
+        self._overrides_checked = set()  # Runs whose electrolyte message was dealt with
         self.operation_counter = 0
         self.system_resources = SystemResources()
         
@@ -2505,8 +2506,6 @@ class OperationsMonitoringPanel(Gtk.Box):
             import json
 
             # Only check each operation once
-            if not hasattr(self, '_overrides_checked'):
-                self._overrides_checked = set()
             if operation.id in self._overrides_checked:
                 return
             self._overrides_checked.add(operation.id)
@@ -3786,6 +3785,8 @@ class OperationsMonitoringPanel(Gtk.Box):
 
     def _reattach_running_process(self, operation, procs: List[psutil.Process]) -> None:
         """Follow a run started before THAMES was restarted."""
+        # Its electrolyte message was shown when it started
+        self._overrides_checked.add(operation.id)
         operation.pid = procs[0].pid
         operation.working_directory = self._get_operation_directory(operation)
         operation.end_time = None

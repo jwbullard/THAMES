@@ -20,6 +20,7 @@ def panel(tmp_path):
     p = OperationsMonitoringPanel.__new__(OperationsMonitoringPanel)
     p.logger = logging.getLogger('test')
     p.saved, p.followed_up = [], []
+    p._overrides_checked = set()
     p._get_operation_directory = lambda op: str(tmp_path)
     p._update_operation_in_database = lambda op: p.saved.append(op.status)
     p._show_hydration_failure_dialog = lambda *a: None
@@ -114,3 +115,18 @@ def test_surviving_process_is_found_and_followed(panel, tmp_path, monkeypatch):
     mine.status = lambda: 'running'
     panel._reattach_running_process(op, [mine])
     assert op.status == OperationStatus.RUNNING
+
+
+def test_electrolyte_message_is_not_repeated(panel, tmp_path, monkeypatch):
+    (tmp_path / 'concentration_overrides.json').write_text(json.dumps({'overrides': ['K+: 1e-06 -> 2e-04']}))
+    shown = []
+    monkeypatch.setattr('app.windows.panels.operations_monitoring_panel.GLib.idle_add', shown.append)
+    followed = running(HYDRATION)
+    panel._reattach_running_process(followed, [psutil.Process()])
+    panel._check_concentration_overrides(followed)
+    assert shown == []
+    new = running(HYDRATION)
+    new.id = 'new'
+    panel._check_concentration_overrides(new)
+    panel._check_concentration_overrides(new)
+    assert len(shown) == 1

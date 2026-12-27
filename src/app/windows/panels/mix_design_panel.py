@@ -745,10 +745,19 @@ class MixDesignPanel(Gtk.Box):
     @staticmethod
     def _safe_mix_name(mix_name: str) -> str:
         """The name as used for the operation, its folder and the saved mix design."""
-        return "".join(c for c in mix_name.strip() if c.isalnum() or c in ['_', '-'])
+        kept = "".join(c for c in mix_name if c.isalnum() or c in ['_', '-', '.'])
+        # Windows drops a period at the end of a folder name; one at the start hides it
+        return kept.strip('.')
+
+    def _unique_mix_name(self, name: str) -> str:
+        """First free name for the mix's operation and folder: name, name-01, name-02, ..."""
+        from app.utils.operation_names import operation_name_checker, unique_name
+
+        operations_dir = self.service_container.config_manager.directories.operations_path
+        return unique_name(name, operation_name_checker(self.service_container, operations_dir))
 
     def _validate_mix_name(self) -> bool:
-        """Validate mix name for directory conflicts and invalid characters."""
+        """Show the name the mix will be saved under; False if there is none."""
         mix_name = self.mix_name_entry.get_text().strip()
         
         # Clear status if empty
@@ -757,34 +766,27 @@ class MixDesignPanel(Gtk.Box):
             self.create_mix_button.set_sensitive(True)
             return True
         
-        # Create safe folder name (same logic as used in operations)
-        mix_name_safe = self._safe_mix_name(mix_name)
-        
-        # Check for invalid characters
-        if mix_name != mix_name_safe:
-            if not mix_name_safe:
-                self.mix_name_status_label.set_markup('<span color="red">✗ Invalid characters only</span>')
-                self.create_mix_button.set_sensitive(False)
-                return False
-            else:
-                self.mix_name_status_label.set_markup(f'<span color="orange">⚠ Will be saved as: {mix_name_safe}</span>')
-        
-        # Check if directory already exists
-        # Use configured operations path from config manager
-        operations_dir = str(self.service_container.config_manager.directories.operations_path)
-        mix_folder_path = os.path.join(operations_dir, mix_name_safe)
-        
-        if os.path.exists(mix_folder_path):
-            self.mix_name_status_label.set_markup('<span color="red">✗ Directory already exists</span>')
+        safe_name = self._safe_mix_name(mix_name)
+        if not safe_name:
+            self.mix_name_status_label.set_markup('<span color="red">✗ Invalid characters only</span>')
             self.create_mix_button.set_sensitive(False)
             return False
         
-        # Valid name
-        if mix_name == mix_name_safe:
-            self.mix_name_status_label.set_markup('<span color="green">✓ Available</span>')
+        try:
+            unique_name = self._unique_mix_name(safe_name)
+        except ValueError:
+            self.mix_name_status_label.set_markup('<span color="red">✗ Name already in use</span>')
+            self.create_mix_button.set_sensitive(False)
+            return False
+        
+        if unique_name != safe_name:
+            self.mix_name_status_label.set_markup(
+                f'<span color="orange">⚠ Name in use. Will be saved as: {unique_name}</span>')
+        elif safe_name != mix_name:
+            self.mix_name_status_label.set_markup(
+                f'<span color="orange">⚠ Will be saved as: {safe_name}</span>')
         else:
-            # Already showed warning about character conversion above
-            pass
+            self.mix_name_status_label.set_markup('<span color="green">✓ Available</span>')
         
         self.create_mix_button.set_sensitive(True)
         return True
@@ -984,14 +986,18 @@ class MixDesignPanel(Gtk.Box):
         # an operation with no saved mix design.
         if not self.mix_name_entry.get_text().strip():
             blocking_errors = ["Mix name is required. Enter a name at the top of the page."] + blocking_errors
-        # Check the name again here, before anything is saved: the folder may have
-        # appeared since the name was typed (by creating this same mix, for example).
+        # Check the name again here, before anything is saved: it may have been
+        # taken since it was typed (by creating this same mix, for example).
         elif not self._validate_mix_name():
             blocking_errors = [
-                f"An operation folder named '{mix_name}' already exists. Enter a different mix name."
+                f"The mix name '{mix_name}' and its numbered versions are all in use. "
+                "Enter a different mix name."
                 if mix_name else
                 "The mix name needs at least one letter or digit."
             ] + blocking_errors
+        else:
+            # A used name would overwrite the earlier mix; take the next free one
+            mix_name = self._unique_mix_name(mix_name)
         if not blocking_errors:
             mix_design = self._create_mix_design_from_ui()
             if mix_design is None:
@@ -1045,6 +1051,9 @@ class MixDesignPanel(Gtk.Box):
         self.logger.info(f"Confirmation dialog response: {response} (OK={Gtk.ResponseType.OK})")
         
         if response == Gtk.ResponseType.OK:
+            # Every later step reads the name from the page
+            self.mix_name_entry.set_text(mix_name)
+            
             # Auto-save the current mix design before generation
             self.logger.info("🚨 DEBUG: Starting auto-save process...")
             self.logger.info(f"🚨 DEBUG: Mix name from UI: '{self.mix_name_entry.get_text().strip()}'")
@@ -2169,7 +2178,7 @@ class MixDesignPanel(Gtk.Box):
             # Step 5: Name the mix folder. It is created below, just before its first
             # file is written, so an earlier failure leaves nothing behind.
             operations_dir = str(self.service_container.config_manager.directories.operations_path)
-            mix_name_safe = "".join(c for c in mix_design.name if c.isalnum() or c in ['_', '-'])
+            mix_name_safe = self._safe_mix_name(mix_design.name)
             mix_folder_path = os.path.join(operations_dir, mix_name_safe)
             input_file_path = Path(mix_folder_path) / f"{mix_name_safe}_input.txt"
 
@@ -2826,7 +2835,7 @@ class MixDesignPanel(Gtk.Box):
         """Create mix folder and generate correlation files for cement materials."""
         try:
             # Create safe folder name
-            mix_name_safe = "".join(c for c in mix_design.name if c.isalnum() or c in ['_', '-'])
+            mix_name_safe = self._safe_mix_name(mix_design.name)
             
             # Create Operations directory structure
             # Use configured operations path from config manager
@@ -3063,7 +3072,7 @@ class MixDesignPanel(Gtk.Box):
             lines.append("9")
             
             # Path/root name for cement correlation files (relative path since genmic runs from mix folder)
-            mix_name_safe = "".join(c for c in mix_design.name if c.isalnum() or c in ['_', '-'])
+            mix_name_safe = self._safe_mix_name(mix_design.name)
             # Use relative path since genmic will be executed from within the mix folder
             correlation_path = mix_name_safe  # Just the base name, files will be in same directory
             lines.append(correlation_path)
@@ -3118,7 +3127,7 @@ class MixDesignPanel(Gtk.Box):
         lines.append("10")
         
         # Output filename for microstructure (relative path since genmic runs from mix folder)
-        mix_name_safe = "".join(c for c in mix_design.name if c.isalnum() or c in ['_', '-'])
+        mix_name_safe = self._safe_mix_name(mix_design.name)
         # Use relative paths since genmic will be executed from within the mix folder
         output_filename = f"{mix_name_safe}.img"  # Just the filename, will be in current directory
         lines.append(output_filename)
@@ -3155,7 +3164,7 @@ class MixDesignPanel(Gtk.Box):
     def _execute_genmic_program(self, input_file_path: Path, mix_name: str, saved_mix_design_id: Optional[int] = None) -> None:
         """Execute genmic program with the generated input file."""
         try:
-            mix_name_safe = "".join(c for c in mix_name if c.isalnum() or c in ['_', '-'])
+            mix_name_safe = self._safe_mix_name(mix_name)
             operations_dir = str(self.service_container.config_manager.directories.operations_path)
             mix_folder_path = os.path.join(operations_dir, mix_name_safe)
 
@@ -3190,7 +3199,7 @@ class MixDesignPanel(Gtk.Box):
         """Save input file content to disk automatically and execute genmic program."""
         try:
             # Create safe filename - Phase 2: Use clean naming without genmic_input_ prefix
-            mix_name_safe = "".join(c for c in mix_name if c.isalnum() or c in ['_', '-'])
+            mix_name_safe = self._safe_mix_name(mix_name)
             default_filename = f"{mix_name_safe}_input.txt"
             
             # Automatically save to mix folder in Operations directory
@@ -3492,7 +3501,7 @@ class MixDesignPanel(Gtk.Box):
                     
                     # Auto-generate operation name from mix name
                     mix_name = self.mix_name_entry.get_text().strip() or "UnnamedMix"
-                    mix_name_safe = "".join(c for c in mix_name if c.isalnum() or c in ['_', '-'])
+                    mix_name_safe = self._safe_mix_name(mix_name)
                     operation_name = mix_name_safe
                     
                     # Read input file content to pass as stdin
@@ -5897,7 +5906,7 @@ class MixDesignPanel(Gtk.Box):
             ui_params = {
                 # Basic mix information
                 'mix_name': self.mix_name_entry.get_text().strip(),
-                'operation_name': "".join(c for c in self.mix_name_entry.get_text().strip() if c.isalnum() or c in ['_', '-']) or "UnnamedMix",
+                'operation_name': self._safe_mix_name(self.mix_name_entry.get_text()) or "UnnamedMix",
                 
                 # Component data
                 'components': [],
