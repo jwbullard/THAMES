@@ -717,6 +717,36 @@ class KineticDefaultsService:
         # Phase has no kinetic model (hydration product, electrolyte, etc.)
         return None
 
+    def get_builtin_params(self, phase_name: str) -> Dict[str, Any]:
+        """Built-in defaults as a dict, ignoring anything the user has saved.
+
+        Phases without a kinetic model give {'type': 'Thermodynamic'}.
+        """
+        kinetics = self._get_builtin_kinetics(phase_name)
+        return kinetics.to_dict() if kinetics else {'type': 'Thermodynamic'}
+
+    def get_former_builtin_params(self, phase_name: str) -> List[Dict[str, Any]]:
+        """Built-in defaults of released versions through alpha-4.7 that differ
+        from today's.
+
+        Needed only for defaults saved before alpha-5, which did not record the
+        built-in value they replaced. Do not add later changes here.
+        """
+        former = []
+        if phase_name in self.ALKALI_SULFATE_STANDARD:
+            former.append(self.ALKALI_SULFATE_STANDARD[phase_name].to_dict())
+        old_glass_rate = {
+            "CA2S(am)": 8.33e-7, "CAS(am)": 8.33e-7, "CAS2(am)": 8.33e-7,
+            "C2AS(am)": 8.33e-7, "K6A2S(am)": 8.3e-7,
+        }.get(phase_name)
+        if old_glass_rate is not None:
+            former.append(dict(self.get_builtin_params(phase_name),
+                               diffusionRateConstEarly=old_glass_rate,
+                               diffusionRateConstLate=old_glass_rate))
+        if phase_name in ("CAS(am)", "CAS2(am)"):
+            former.append({'type': 'Thermodynamic'})  # until alpha-4.5
+        return former
+
     def _get_user_kinetics(self, phase_name: str) -> Optional[KineticParameters]:
         """
         Get user-defined kinetic defaults for a phase.

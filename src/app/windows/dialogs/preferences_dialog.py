@@ -16,6 +16,8 @@ from typing import Dict, List, Optional, Any
 gi.require_version('Gtk', '3.0')
 from gi.repository import Gtk, GObject
 
+from app.windows.dialogs.changed_kinetic_defaults_dialog import review_changed_defaults
+
 
 class PreferencesDialog(Gtk.Dialog):
     """Dialog for editing application preferences."""
@@ -703,6 +705,7 @@ class KineticDefaultsTab(Gtk.Box):
             if merge_response in [1, 2]:
                 merge = (merge_response == 1)
                 if self.prefs_service.import_from_file(import_path, merge=merge):
+                    review_changed_defaults(self.get_toplevel())
                     self._load_phases()  # Reload all
                     self._show_info(f"Imported preferences from:\n{import_path}")
                 else:

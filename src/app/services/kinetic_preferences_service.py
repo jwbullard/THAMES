@@ -8,6 +8,8 @@ User preferences are stored in a JSON file and merged with built-in defaults.
 
 import json
 import logging
+import math
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, Optional, Any, List
 
@@ -17,6 +19,36 @@ from app.models.kinetic_parameters import (
     PozzolanicKinetics,
     KineticParameters,
 )
+
+
+@dataclass
+class OutdatedDefault:
+    """A saved default whose built-in default has changed since it was saved."""
+    phase: str
+    saved: Dict[str, Any]
+    builtin: Dict[str, Any]
+    is_old_builtin: bool  # saved values are only a copy of an old built-in
+
+
+def same_kinetics(a: Dict[str, Any], b: Dict[str, Any],
+                  old_loi_limit: bool = False) -> bool:
+    """Whether two kinetic parameter dicts describe the same model.
+
+    Args:
+        old_loi_limit: The editors used to cut the loss on ignition to 1, so
+            treat larger values as 1 when comparing defaults saved back then.
+    """
+    if a.get('type') != b.get('type'):
+        return False
+    for key in (set(a) | set(b)) - {'type'}:
+        if key not in a or key not in b:
+            return False
+        x, y = float(a[key]), float(b[key])
+        if key == 'loi' and old_loi_limit:
+            x, y = min(x, 1.0), min(y, 1.0)
+        if not math.isclose(x, y, rel_tol=1e-6):
+            return False
+    return True
 
 
 class KineticPreferencesService:
@@ -53,6 +85,10 @@ class KineticPreferencesService:
         # Cache of user preferences: {phase_name: kinetic_dict}
         self._user_defaults: Dict[str, Dict[str, Any]] = {}
 
+        # Built-in default of each saved phase at the time it was saved, to
+        # detect later changes. Missing for defaults saved before alpha-5.
+        self._builtin_when_saved: Dict[str, Dict[str, Any]] = {}
+
         # Load preferences on init
         self._load_preferences()
 
@@ -78,6 +114,7 @@ class KineticPreferencesService:
         if not self.preferences_file.exists():
             self.logger.info(f"No user kinetic preferences file found at {self.preferences_file}")
             self._user_defaults = {}
+            self._builtin_when_saved = {}
             return
 
         try:
@@ -85,11 +122,84 @@ class KineticPreferencesService:
                 data = json.load(f)
 
             self._user_defaults = data.get('kinetic_defaults', {})
+            self._builtin_when_saved = data.get('builtin_when_saved', {})
             self.logger.info(f"Loaded {len(self._user_defaults)} user kinetic defaults")
 
         except Exception as e:
             self.logger.error(f"Error loading kinetic preferences: {e}")
             self._user_defaults = {}
+            self._builtin_when_saved = {}
+
+    @staticmethod
+    def _builtin(phase_name: str) -> Dict[str, Any]:
+        """Current built-in default (imported here to avoid an import cycle)."""
+        from app.services.kinetic_defaults_service import get_kinetic_defaults_service
+        return get_kinetic_defaults_service().get_builtin_params(phase_name)
+
+    def _file_contents(self) -> Dict[str, Any]:
+        """What is written to the preferences file and to exports."""
+        return {
+            'version': 2,
+            'kinetic_defaults': self._user_defaults,
+            'builtin_when_saved': {
+                phase: params for phase, params in self._builtin_when_saved.items()
+                if phase in self._user_defaults}
+        }
+
+    def find_outdated(self) -> List[OutdatedDefault]:
+        """
+        Find saved defaults that hide a built-in default changed since then.
+
+        Defaults saved before alpha-5 did not record the built-in value. They
+        count as outdated only for phases whose built-in default is known to
+        have changed; for the others today's value is recorded.
+        """
+        from app.services.kinetic_defaults_service import get_kinetic_defaults_service
+        defaults = get_kinetic_defaults_service()
+
+        outdated = []
+        recorded = False
+        for phase, saved in self._user_defaults.items():
+            builtin = defaults.get_builtin_params(phase)
+            before = self._builtin_when_saved.get(phase)
+            if before is not None and same_kinetics(before, builtin):
+                continue
+            if not same_kinetics(saved, builtin):
+                former = defaults.get_former_builtin_params(phase)
+                if before is not None:
+                    outdated.append(OutdatedDefault(phase, saved, builtin, False))
+                    continue
+                if former:
+                    outdated.append(OutdatedDefault(
+                        phase, saved, builtin,
+                        any(same_kinetics(saved, f, old_loi_limit=True)
+                            for f in former)))
+                    continue
+            self._builtin_when_saved[phase] = builtin
+            recorded = True
+
+        if recorded:
+            self._save_preferences()
+        return outdated
+
+    def resolve_outdated(self, choices: Dict[str, bool]) -> bool:
+        """
+        Apply the user's answers about outdated defaults.
+
+        Args:
+            choices: Phase name -> True to use the new built-in default (the
+                saved one is removed), False to keep the saved one
+        """
+        for phase, use_builtin in choices.items():
+            if use_builtin:
+                self._user_defaults.pop(phase, None)
+                self._builtin_when_saved.pop(phase, None)
+            else:
+                self._builtin_when_saved[phase] = self._builtin(phase)
+            self.logger.info(
+                f"Kinetic default for {phase}: "
+                f"{'new built-in default' if use_builtin else 'kept saved default'}")
+        return self._save_preferences()
 
     def _save_preferences(self) -> bool:
         """
@@ -102,10 +212,7 @@ class KineticPreferencesService:
             # Ensure directory exists
             self.preferences_dir.mkdir(parents=True, exist_ok=True)
 
-            data = {
-                'version': 1,
-                'kinetic_defaults': self._user_defaults
-            }
+            data = self._file_contents()
 
             with open(self.preferences_file, 'w') as f:
                 json.dump(data, f, indent=2)
@@ -133,6 +240,9 @@ class KineticPreferencesService:
         """
         Set user-defined default kinetics for a phase.
 
+        Values equal to the built-in default are not stored (and replace any
+        earlier saved ones), so the phase follows later built-in changes.
+
         Args:
             phase_name: GEM phase name
             kinetics: Kinetic parameters dict (must include 'type' field)
@@ -144,7 +254,12 @@ class KineticPreferencesService:
             self.logger.error(f"Kinetics dict must include 'type' field")
             return False
 
+        builtin = self._builtin(phase_name)
+        if same_kinetics(kinetics, builtin):
+            return self.remove_user_default(phase_name)
+
         self._user_defaults[phase_name] = kinetics
+        self._builtin_when_saved[phase_name] = builtin
         self.logger.info(f"Set user default for {phase_name}: {kinetics.get('type')}")
         return self._save_preferences()
 
@@ -160,6 +275,7 @@ class KineticPreferencesService:
         """
         if phase_name in self._user_defaults:
             del self._user_defaults[phase_name]
+            self._builtin_when_saved.pop(phase_name, None)
             self.logger.info(f"Removed user default for {phase_name}")
             return self._save_preferences()
         return True
@@ -202,6 +318,7 @@ class KineticPreferencesService:
             True if cleared and saved successfully
         """
         self._user_defaults = {}
+        self._builtin_when_saved = {}
         return self._save_preferences()
 
     def export_to_file(self, export_path: Path) -> bool:
@@ -215,10 +332,7 @@ class KineticPreferencesService:
             True if exported successfully
         """
         try:
-            data = {
-                'version': 1,
-                'kinetic_defaults': self._user_defaults
-            }
+            data = self._file_contents()
 
             with open(export_path, 'w') as f:
                 json.dump(data, f, indent=2)
@@ -251,6 +365,12 @@ class KineticPreferencesService:
                 self._user_defaults.update(imported_defaults)
             else:
                 self._user_defaults = imported_defaults
+                self._builtin_when_saved = {}
+
+            # The imported file's record applies to its entries, even if absent
+            for phase in imported_defaults:
+                self._builtin_when_saved.pop(phase, None)
+            self._builtin_when_saved.update(data.get('builtin_when_saved', {}))
 
             self.logger.info(f"Imported {len(imported_defaults)} kinetic defaults from {import_path}")
             return self._save_preferences()

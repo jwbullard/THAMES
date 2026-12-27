@@ -189,8 +189,8 @@ class KineticModelEditor(Gtk.Box):
         row += 1
 
         # LOI
-        spin = self._create_spin_button(defaults.loi, 0, 1, 0.001, 4)
-        self._add_param_row(grid, row, "LOI:", "Loss on ignition (mass fraction)", spin, "loi")
+        spin = self._create_spin_button(defaults.loi, 0, 100, 0.1, 4)
+        self._add_param_row(grid, row, "LOI (%):", "Loss on ignition (mass percent)", spin, "loi")
 
     def _create_standard_fields(
         self,
@@ -242,8 +242,8 @@ class KineticModelEditor(Gtk.Box):
         row += 1
 
         # LOI
-        spin = self._create_spin_button(defaults.loi, 0, 1, 0.001, 4)
-        self._add_param_row(grid, row, "LOI:", "Loss on ignition (mass fraction)", spin, "loi")
+        spin = self._create_spin_button(defaults.loi, 0, 100, 0.1, 4)
+        self._add_param_row(grid, row, "LOI (%):", "Loss on ignition (mass percent)", spin, "loi")
 
     def _create_pozzolanic_fields(
         self,
@@ -305,8 +305,8 @@ class KineticModelEditor(Gtk.Box):
         row += 1
 
         # LOI
-        spin = self._create_spin_button(defaults.loi, 0, 1, 0.001, 4)
-        self._add_param_row(grid, row, "LOI:", "Loss on ignition (mass fraction)", spin, "loi")
+        spin = self._create_spin_button(defaults.loi, 0, 100, 0.1, 4)
+        self._add_param_row(grid, row, "LOI (%):", "Loss on ignition (mass percent)", spin, "loi")
 
     def _on_value_changed(self, spin: Gtk.SpinButton) -> None:
         """Handle parameter value change."""
@@ -635,8 +635,8 @@ class KineticModelEditorDialog(Gtk.Dialog):
         self._add_param_row(grid, row, "Ea (J/mol):", "Activation energy",
                            self._create_spin_button(defaults.activationEnergy, 0, 100000, 100, 0), "activationEnergy")
         row += 1
-        self._add_param_row(grid, row, "LOI:", "Loss on ignition (mass fraction)",
-                           self._create_spin_button(defaults.loi, 0, 1, 0.001, 4), "loi")
+        self._add_param_row(grid, row, "LOI (%):", "Loss on ignition (mass percent)",
+                           self._create_spin_button(defaults.loi, 0, 100, 0.1, 4), "loi")
 
     def _create_standard_fields(self, grid: Gtk.Grid, defaults) -> None:
         """Create fields for Standard kinetics."""
@@ -666,8 +666,8 @@ class KineticModelEditorDialog(Gtk.Dialog):
         self._add_param_row(grid, row, "Ea (J/mol):", "Activation energy",
                            self._create_spin_button(defaults.activationEnergy, 0, 100000, 100, 0), "activationEnergy")
         row += 1
-        self._add_param_row(grid, row, "LOI:", "Loss on ignition (mass fraction)",
-                           self._create_spin_button(defaults.loi, 0, 1, 0.001, 4), "loi")
+        self._add_param_row(grid, row, "LOI (%):", "Loss on ignition (mass percent)",
+                           self._create_spin_button(defaults.loi, 0, 100, 0.1, 4), "loi")
 
     def _create_pozzolanic_fields(self, grid: Gtk.Grid, defaults) -> None:
         """Create fields for Pozzolanic kinetics."""
@@ -703,8 +703,8 @@ class KineticModelEditorDialog(Gtk.Dialog):
         self._add_param_row(grid, row, "Ea (J/mol):", "Activation energy",
                            self._create_spin_button(defaults.activationEnergy, 0, 100000, 100, 0), "activationEnergy")
         row += 1
-        self._add_param_row(grid, row, "LOI:", "Loss on ignition (mass fraction)",
-                           self._create_spin_button(defaults.loi, 0, 1, 0.001, 4), "loi")
+        self._add_param_row(grid, row, "LOI (%):", "Loss on ignition (mass percent)",
+                           self._create_spin_button(defaults.loi, 0, 100, 0.1, 4), "loi")
 
     def _set_parameters(self, params: Dict[str, Any]) -> None:
         """Set parameter values from a dictionary."""
@@ -722,17 +722,10 @@ class KineticModelEditorDialog(Gtk.Dialog):
     def _on_response(self, dialog: Gtk.Dialog, response_id: int) -> None:
         """Handle dialog response."""
         if response_id == Gtk.ResponseType.REJECT:
-            # Reset to defaults for this phase
-            default_type = self.kinetic_defaults.get_kinetic_type(self.phase_name) or "Thermodynamic"
-
-            # Force rebuild by clearing current type first
-            self.current_kinetic_type = None
-            self.type_combo.set_active_id(default_type)
-
-            # If type combo didn't trigger rebuild (same type), force it
-            if self.current_kinetic_type != default_type:
-                self.current_kinetic_type = default_type
-                self._build_parameters_ui(default_type)
+            # Built-in defaults, not the saved ones
+            builtin = self.kinetic_defaults.get_builtin_params(self.phase_name)
+            self.type_combo.set_active_id(builtin['type'])
+            self._set_parameters(builtin)
 
             # Don't close the dialog
             self.stop_emission_by_name('response')

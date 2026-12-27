@@ -24,6 +24,7 @@ if TYPE_CHECKING:
 
 from app.resources import app_info
 from app.services.service_container import get_service_container
+from app.windows.dialogs.changed_kinetic_defaults_dialog import review_changed_defaults
 from app.windows.panels import MaterialsPanel, MixDesignPanel, MicrostructurePanel, HydrationPanel, ElasticModuliPanel, FileManagementPanel, OperationsMonitoringPanel, ResultsPanel
 from app.utils.error_handling import get_error_handler, ErrorCategory, ErrorSeverity
 from app.utils.performance_monitor import get_performance_monitor, profile_function
@@ -97,6 +98,10 @@ class VCCTLMainWindow(Gtk.ApplicationWindow):
             self._load_window_state()
             
             self.logger.info("Main window initialized")
+
+            # After the window is up: ask about saved kinetic defaults whose
+            # built-in values have changed
+            GLib.idle_add(self._review_kinetic_defaults)
             
         except Exception as e:
             self.error_handler.handle_critical_error(
@@ -481,6 +486,20 @@ class VCCTLMainWindow(Gtk.ApplicationWindow):
         except Exception as e:
             self.logger.error(f"Error during window cleanup: {e}")
     
+    def _review_kinetic_defaults(self) -> bool:
+        """Ask about saved kinetic defaults that hide changed built-in ones."""
+        def refresh():
+            selector = self.hydration_panel.product_selector
+            phases = selector.get_microstructure_phases()
+            if phases:
+                selector.set_microstructure_phases(phases)
+
+        try:
+            review_changed_defaults(self, on_changed=refresh)
+        except Exception as e:
+            self.logger.exception(f"Could not review saved kinetic defaults: {e}")
+        return False  # run once
+
     def _on_preferences_clicked(self, widget: Gtk.Widget) -> None:
         """Show the preferences dialog."""
         try:

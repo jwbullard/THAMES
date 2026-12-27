@@ -332,8 +332,8 @@ class PhaseConfigurationDialog(Gtk.Dialog):
         self._add_kinetic_row(grid, row, "Ea (J/mol):", "Activation energy",
                               self._create_spin_button(defaults.activationEnergy, 0, 100000, 100, 0), "activationEnergy")
         row += 1
-        self._add_kinetic_row(grid, row, "LOI:", "Loss on ignition",
-                              self._create_spin_button(defaults.loi, 0, 1, 0.001, 4), "loi")
+        self._add_kinetic_row(grid, row, "LOI (%):", "Loss on ignition (mass percent)",
+                              self._create_spin_button(defaults.loi, 0, 100, 0.1, 4), "loi")
 
     def _create_standard_fields(self, grid: Gtk.Grid, defaults) -> None:
         """Create Standard kinetic fields (rate constants in μmol/m²/s)."""
@@ -362,8 +362,8 @@ class PhaseConfigurationDialog(Gtk.Dialog):
         self._add_kinetic_row(grid, row, "Ea (J/mol):", "Activation energy",
                               self._create_spin_button(defaults.activationEnergy, 0, 100000, 100, 0), "activationEnergy")
         row += 1
-        self._add_kinetic_row(grid, row, "LOI:", "Loss on ignition",
-                              self._create_spin_button(defaults.loi, 0, 1, 0.001, 4), "loi")
+        self._add_kinetic_row(grid, row, "LOI (%):", "Loss on ignition (mass percent)",
+                              self._create_spin_button(defaults.loi, 0, 100, 0.1, 4), "loi")
 
     def _create_pozzolanic_fields(self, grid: Gtk.Grid, defaults) -> None:
         """Create Pozzolanic kinetic fields (rate constants in μmol/m²/s)."""
@@ -398,8 +398,8 @@ class PhaseConfigurationDialog(Gtk.Dialog):
         self._add_kinetic_row(grid, row, "Ea (J/mol):", "Activation energy",
                               self._create_spin_button(defaults.activationEnergy, 0, 100000, 100, 0), "activationEnergy")
         row += 1
-        self._add_kinetic_row(grid, row, "LOI:", "Loss on ignition",
-                              self._create_spin_button(defaults.loi, 0, 1, 0.001, 4), "loi")
+        self._add_kinetic_row(grid, row, "LOI (%):", "Loss on ignition (mass percent)",
+                              self._create_spin_button(defaults.loi, 0, 100, 0.1, 4), "loi")
 
     def _set_kinetic_parameters(self, params: Dict[str, Any]) -> None:
         """Set kinetic parameter values from a dictionary."""
@@ -413,10 +413,10 @@ class PhaseConfigurationDialog(Gtk.Dialog):
                 self.kinetic_widgets[key].set_value(display_value)
 
     def _on_reset_kinetics(self, button: Gtk.Button) -> None:
-        """Reset kinetics to defaults."""
-        default_type = self.kinetic_defaults.get_kinetic_type(self.phase_name) or "Thermodynamic"
-        self.current_kinetic_type = None
-        self.type_combo.set_active_id(default_type)
+        """Reset kinetics to the built-in defaults, not the saved ones."""
+        builtin = self.kinetic_defaults.get_builtin_params(self.phase_name)
+        self.type_combo.set_active_id(builtin['type'])
+        self._set_kinetic_parameters(builtin)
 
     def get_kinetics_data(self) -> Optional[Dict[str, Any]]:
         """Get the current kinetic parameters."""
