@@ -244,6 +244,8 @@ Long-term, (1) + (2) together are the right answer; (3) is a workaround for the 
 
 ### Mix Design auto-save: surface Pydantic ValidationError instead of silently failing
 
+**LANDED 2026-12-26 (alpha.5).** The auto-save raises an error with readable text, Create Mix shows it in a dialog and stops, and the operation folder is created only just before its first file is written (and removed again if it is still empty after a failure). Still open: clicking Create Mix again with a name whose folder already exists shows only a status message and saves an extra `_MixDesign_vN` design each time, because the name is checked after the save; and the page says a name like `my/mix` "will be saved as mymix" although the save refuses the slash.
+
 **Identified:** 2026-06-04 (Session 47, root-causing the empty `ccr152-ws45-32` orphan folder).
 
 **Symptom.** User entered a system size of 32 in the Mix Design panel and clicked Generate. The operation folder was created at `~/Library/Application Support/THAMES/operations/ccr152-ws45-32` but stayed empty: no input file, no `micgen` launch, no error dialog, no toast, no status-bar message. From the user's perspective the click did nothing. The only evidence was a buried `❌ Error auto-saving mix design` line in `thames.log` showing a Pydantic `ValidationError` with `Input should be greater than or equal to 50` for `system_size`. (The schema constraint itself was also wrong — a stale `ge=50` on the legacy `system_size` field while the per-axis `system_size_x/y/z` allow `ge=25`. That part was fixed in-session by relaxing `mix_design.py:154` and `:255` to `ge=25, le=400` to match the per-axis bounds.)
@@ -2909,3 +2911,13 @@ Write a file listing each particle in an initial microstructure: particle id (as
 **Measured.** Portlandite on Standard in the 50^3 fly-ash paste. With 1 m2 (and identically with 10) the first step is limited by available ions, not by the rate law: 67 voxels at once, and the solution swings to undersaturated (SI 0.51). With six voxel faces (0.00364) one voxel forms, at the same time (0.50 h), and the volume fraction at 1-24 h is closer to the Thermodynamic run (24 h: 0.0536 with 1 m2, 0.0551 with one voxel, 0.0559 Thermodynamic). Values 8 and 64 times smaller (standing in for 100^3 and 200^3 boxes) behave the same to 6 h.
 
 **Decision (Jeff, 2026-12-26).** Keep 1 m2 per 100 g of initial solid. Neither value is well founded, but one voxel's area (`6 * oneFaceAreaPerHundredGramSolid_`) changes with the size of the system and 1 m2 does not. Remove the nominal area once classical nucleation works and is on for every kinetic phase that can precipitate.
+
+---
+
+### Old `test_*.py` scripts in the repository root write to the shipped seed database
+
+**Kind:** Release hygiene.
+
+**Identified:** 2026-12-26
+
+Running pytest without naming `tests/` also collects the old scripts in the repository root. One of them (`test_materials_ui.py`) creates a "Test Portland Cement" material in `src/data/database/thames.db`, the seed database that ships with THAMES, and leaves it there. Set `testpaths = tests` for pytest, and delete the old scripts or move the useful ones to `tests/` with a temporary database.
