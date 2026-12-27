@@ -1818,6 +1818,8 @@ least 4 decimals in the spinner. The backend reader needs no change.
 
 ### micgen particle-capacity overflow above ~21.5 M voxels; UI allows 27 M
 
+**LANDED 2026-12-26 (alpha.5).** Option 1: `Npartc = Syspix` in `getsystemsize()`, `NPARTC` deleted, and the vector is `calloc`'d so unassigned slots are NULL. `Burnt` and `Maxburning` do not overflow within `MAXSIZE` (400 per side). The UI limit of 27 M voxels is now within micgen's own. Still open: showing micgen's error line in the UI failure message.
+
 **Kind:** Latent bug class. It blocks fine-resolution microstructures.
 
 **Identified:** 2026-10-01 (same session)

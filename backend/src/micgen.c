@@ -94,10 +94,7 @@ char WorkingDirectory[500];
 
 #define TMPAGGID -100
 
-/* max. number of particles allowed in box */
-#define NPARTC 100000000
-
-/* Default for burned id must be at least 100 greater than NPARTC */
+/* Default for burned id */
 #define BURNT 34000
 #define FCHECK                                                                 \
   BURNT /* Temporary flag for checking                                         \
@@ -1010,7 +1007,6 @@ int getsystemsize(void) {
     exit(1);
   }
 
-  Npartc = NPARTC;
   Burnt = BURNT;
   Maxburning = MAXBURNING;
 
@@ -1022,10 +1018,14 @@ int getsystemsize(void) {
 
   Syspix = Xsyssize * Ysyssize * Zsyssize;
   Binderpix = Syspix;
+
+  /* Every particle fills at least one voxel, so there can be no more particles
+   * than voxels */
+  Npartc = Syspix;
+
   Sizemag = ((float)Syspix) / (pow(((double)DEFAULTSYSTEMSIZE), 3.0));
   Isizemag = (int)(Sizemag + 0.5);
   if (Isizemag > 1) {
-    Npartc = NPARTC * Isizemag;
     Burnt = BURNT * Isizemag;
     Maxburning = MAXBURNING * Isizemag;
   }
@@ -2040,8 +2040,7 @@ int genparticles(int numgen, int *numeach, float *sizeeach, int *pheach) {
         Npart++;
         if (Npart > Npartc) {
           fprintf(Logfile, "Too many spheres being generated \n");
-          fprintf(Logfile, "\tUser needs to increase value of NPARTC\n");
-          fprintf(Logfile, "\tat top of C-code\n\n");
+          fprintf(Logfile, "\tThere are more particles than voxels\n");
           fprintf(Logfile, "\nTotal number spheres desired in this bin was %d",
                   numeach[ig]);
           fprintf(Logfile, "\nActual number _placed  in this bin was %d", jg);
@@ -2772,8 +2771,7 @@ int genparticles(int numgen, int *numeach, float *sizeeach, int *pheach) {
         Npart++;
         if (Npart > Npartc) {
           fprintf(Logfile, "Too many particles being generated \n");
-          fprintf(Logfile, "\tUser needs to increase value of NPARTC\n");
-          fprintf(Logfile, "\tat top of C-code\n\n");
+          fprintf(Logfile, "\tThere are more particles than voxels\n");
           fprintf(Logfile,
                   "\nNumber real-shape particles desired in this bin was %d",
                   numeach[ig]);
@@ -2966,8 +2964,7 @@ int genonevoxparticles(int numeach, int pheach) {
     Npart++;
     if (Npart > Npartc) {
       fprintf(Logfile, "Too many one-voxel particles being generated \n");
-      fprintf(Logfile, "\tUser needs to increase value of NPARTC\n");
-      fprintf(Logfile, "\tat top of C-code\n\n");
+      fprintf(Logfile, "\tThere are more particles than voxels\n");
       fprintf(Logfile,
               "\nTotal number one-voxel particles desired in this bin was %d",
               numeach);
@@ -4578,9 +4575,10 @@ void free_particlevector(struct particle *ps) {
  *    particlepointervector
  *
  *    Routine to allocate memory for a 1D vector of pointers to particle
- *structures. All array indices are assumed to start with zero.
+ *    structures, all NULL.  Particle ids start at 1, so there is one more
+ *    slot than the number of particles.
  *
- *    Arguments:    int number of elements in each dimension
+ *    Arguments:    int maximum number of particles
  *    Returns:    Pointer to memory location of first element
  *
  *    Calls:        no other routines
@@ -4589,11 +4587,8 @@ void free_particlevector(struct particle *ps) {
  ***/
 struct particle **particlepointervector(int size) {
   struct particle **ps;
-  size_t oneparticlesize, particlesize;
 
-  oneparticlesize = sizeof(struct particle *);
-  particlesize = size * oneparticlesize;
-  ps = (struct particle **)malloc(particlesize);
+  ps = (struct particle **)calloc((size_t)size + 1, sizeof(struct particle *));
   if (!ps) {
     fprintf(Logfile, "\n\nCould not allocate space for particlepointervector.");
     return (NULL);
@@ -4620,17 +4615,11 @@ struct particle **particlepointervector(int size) {
  ***/
 void free_particlepointervector(struct particle **ps) {
   int i = 0;
-  /* Loop bound must be Npart (actual particle count), NOT Npartc (max capacity
-   * = NPARTC = 100M). particlepointervector() plain-mallocs Npartc slots but
-   * only Npart of them get assigned to real particles by particlevector().
-   * On Windows MSVCRT, malloc returns pages that may retain prior heap
-   * contents; unassigned ps[i] slots contain garbage. Iterating over Npartc
-   * dereferences garbage pointers -> STATUS_HEAP_CORRUPTION (0xC0000374).
-   * macOS BSD/Mach zeros pages so garbage happens to be NULL, hiding the bug.
-   * Additionally, each ps[i] struct itself must be freed inside the loop;
-   * the previous "free(ps[0])" after the loop only freed the first struct
-   * and leaked ps[1..Npart-1]. */
-  for (i = 0; i < Npart; i++) {
+  /* Slots never assigned a particle (0, and the ids of one-voxel particles
+   * added by addrand) are NULL because the vector comes from calloc. Do not
+   * change that to malloc: on Windows the slots would hold garbage pointers
+   * and freeing them corrupts the heap (0xC0000374). */
+  for (i = 0; i < Npart && i <= Npartc; i++) {
     if (ps[i] != NULL) {
       if (ps[i]->xi != NULL)
         free((char *)(ps[i]->xi));
