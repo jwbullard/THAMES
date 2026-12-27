@@ -2756,11 +2756,13 @@ No shipped material contains SF; users who build one are exposed.
 
 THAMES defaults (`kinetic_defaults_service.py`): alite 1.5/0.7/0.05/1.1/3.3, H 2.0; belite 0.5/1.0/0.02/0.7/5.0, H 1.55; C3A 1.0/0.85/0.04/1.0/3.2, H 1.8; C4AF 0.37/0.7/0.02/0.4/3.7, H 1.65 (K1/N1/K2/K3/N3). Parrot & Killoh 1984 Table 1: belite K2 0.006, K3 0.2; C4AF K2 0.015; single critical coefficient 1.333 for all phases. Lothenbach et al. 2008 (CCR 38:848): belite K2 0.02, K3 0.7 (adapted), H 1.8/1.35/1.6/1.45. THAMES's H values are each exactly 0.2 above Lothenbach's, and its ferrite K2 (0.02) matches neither source. Find the origin (later Lothenbach paper? deliberate change?) and document it, with references, in the code and user manual. Also: the PK timestep-estimate functions (`ParrotKillohModel.cc` ~l.393, ~452) do not apply the w/c factor (conservative, harmless).
 
-### "Load from previous" keeps out-of-date kinetic parameters silently
+### "Load from previous" keeps out-of-date kinetic parameters silently — DONE 2026-12-26
 
 **Kind:** Release hygiene / UX (Claude, 2026-12-01).
 
 A saved hydration config stores the full kinetic parameters of every phase (`kinetic_overrides`), so reloading a run made before alpha-4.6 brings back the old glass constants (8.33e-7) without warning. alpha-4.6 notes tell users to click Reset to Defaults per glass phase. Better: on load, compare each phase's saved parameters with the current defaults and flag (or offer to update) those that differ and were never edited by the user; this needs the config to record which values were user edits.
+
+**DONE (alpha.5).** After a load, `THAMESHydrationPanel._apply_run_kinetics` reads what each phase really used from the run's `simparams.json` (the config leaves out phases that were Thermodynamic by default, so CAS2(am) runs from before alpha-4.5 silently got today's Pozzolanic model), and `KineticPreferencesService.compare_run` lists the differences for the dialog. New configs store `kinetic_defaults_at_run`, so deliberate edits are not questioned unless the default has changed. Runs from before alpha-5 have no such record and are asked about every difference (70 of Jeff's 76). Not covered: affinities.
 
 ### Journal paper: limits of Parrot-Killoh outside plain portland cement
 
@@ -2782,7 +2784,7 @@ Working folder `~/Research/ParrotKillohLimits/` (`Manuscript/Findings.md`, run d
 
 **DONE (alpha.5).** `kinetic_defaults.json` (version 2) records the built-in default each saved entry replaced (`builtin_when_saved`). `KineticPreferencesService.find_outdated` compares it with today's at startup and after an import, and `ChangedKineticDefaultsDialog` asks per phase. Entries saved before alpha-5 have no record; they are checked against the list of built-ins that changed through alpha-4.7 (`get_former_builtin_params`; do not extend it). Reset to Defaults uses the built-in values in both dialogs. Fixed on the way: Reset in the pencil dialog returned type None and unscaled rate constants (1e6 too large) when the model type did not change, in every release since 2025-12; LOI capped at 1 though it is a percent. Tests: `tests/test_saved_kinetic_defaults.py`.
 
-**Remaining.** (1) "Load from previous" (entry above) still brings back old values silently. (2) Saved affinity defaults (`affinity_preferences_service.py`) have the same problem as the kinetic ones had. (3) **Edit Kinetics...** on the Hydration page saves a permanent default, while the pencil dialog changes only the current run; nothing in the UI says so.
+**Remaining.** (1) "Load from previous": done, see the entry above. (2) Saved affinity defaults (`affinity_preferences_service.py`) have the same problem as the kinetic ones had. (3) **Edit Kinetics...** on the Hydration page saves a permanent default, while the pencil dialog changes only the current run; nothing in the UI says so.
 
 ### Temperature does not affect C-S-H gel density or interhydrate porosity (no "crossover effect")
 

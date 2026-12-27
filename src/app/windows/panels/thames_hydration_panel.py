@@ -31,6 +31,7 @@ from app.widgets.hydration_product_selector import HydrationProductSelectorWidge
 from app.widgets.electrolyte_composition_editor import ElectrolyteCompositionEditor
 from app.widgets.kinetic_model_editor import KineticModelEditorDialog
 from app.windows.dialogs.affinity_editor_dialog import AffinityEditorDialog
+from app.windows.dialogs.changed_kinetic_defaults_dialog import ask_about_loaded_run
 from app.windows.dialogs.csh_config_dialog import CSHConfigDialog
 from app.windows.dialogs.phase_config_dialog import PhaseConfigurationDialog
 from app.services.hydration_input_service import (
@@ -1567,6 +1568,9 @@ class THAMESHydrationPanel(Gtk.Box):
             product_configurations=product_configs,
             electrolyte_conditions=electrolyte_conditions,
             kinetic_overrides=kinetic_overrides,
+            kinetic_defaults_at_run={
+                name: self.product_selector.kinetic_defaults.get_default_params(name)
+                for name in self.product_selector.get_all_phases()},
             adaptive_stepping=adaptive_stepping,
             # Runtime options
             verbose=self.verbose_check.get_active(),
@@ -1892,9 +1896,13 @@ class THAMESHydrationPanel(Gtk.Box):
                 restored = self._restore_microstructure_for_loaded_op(
                     config, config_path.parent
                 )
+                changed = self._apply_run_kinetics(config, config_path.parent)
             finally:
                 self._loading_operation = False
             self._log_message(f"Loaded configuration from: {operation_name}")
+            if changed:
+                # Once the drop-down list has closed
+                GLib.idle_add(self._review_run_kinetics, changed)
             if restored:
                 self._log_message(
                     f"Restored microstructure: {restored.name} — the operation "
@@ -1910,6 +1918,34 @@ class THAMESHydrationPanel(Gtk.Box):
         except Exception as e:
             self.logger.error(f"Failed to load hydration config: {e}")
             self._log_message(f"ERROR: Failed to load configuration: {e}")
+
+    def _apply_run_kinetics(self, config, operation_dir: Path) -> list:
+        """Give every phase the kinetics the loaded run used.
+
+        Returns the phases for which these differ from today's defaults.
+        """
+        used = self.hydration_input_service.load_run_kinetics(operation_dir, config)
+        phases = set(self.product_selector.get_all_phases())
+        changed = get_kinetic_preferences_service().compare_run(
+            {name: params for name, params in used.items() if name in phases},
+            config.kinetic_defaults_at_run)
+        for item in changed:
+            self.product_selector.set_kinetic_configuration(
+                item.phase, dict(item.saved))
+        return changed
+
+    def _review_run_kinetics(self, changed: list) -> bool:
+        """Ask which of the loaded run's kinetics to replace by today's defaults."""
+        choices = ask_about_loaded_run(self.main_window, changed)
+        for item in changed:
+            if choices[item.phase]:
+                self.product_selector.set_kinetic_configuration(
+                    item.phase, dict(item.builtin))
+            self._log_message(
+                f"Kinetics of {item.phase}: "
+                + ("today's default" if choices[item.phase]
+                   else "as in the loaded run (differs from today's default)"))
+        return False  # run once
 
     def _restore_microstructure_for_loaded_op(
         self, config, operation_dir: Path

@@ -725,6 +725,14 @@ class KineticDefaultsService:
         kinetics = self._get_builtin_kinetics(phase_name)
         return kinetics.to_dict() if kinetics else {'type': 'Thermodynamic'}
 
+    def get_default_params(self, phase_name: str) -> Dict[str, Any]:
+        """Defaults a new run uses, as a dict: the user's saved ones, else the
+        built-in ones. Phases without a kinetic model give
+        {'type': 'Thermodynamic'}.
+        """
+        kinetics = self.get_kinetics_for_phase(phase_name)
+        return kinetics.to_dict() if kinetics else {'type': 'Thermodynamic'}
+
     def get_former_builtin_params(self, phase_name: str) -> List[Dict[str, Any]]:
         """Built-in defaults of released versions through alpha-4.7 that differ
         from today's.

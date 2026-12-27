@@ -150,3 +150,66 @@ def test_question_checks_only_old_copies(make):
     d.destroy()
     assert 'early diffusion rate: 0.833 → 0.002' in describe_change(
         outdated[0].saved, outdated[0].builtin)
+
+
+def run_kinetics(folder, phases, overrides=None):
+    """Kinetics read back from a run folder; None means Thermodynamic."""
+    from app.services.hydration_input_service import (
+        HydrationInputConfig, HydrationInputService)
+    entries = [dict({'gemphase_data': [{'gemphasename': name}]},
+                    **({'kinetic_data': k} if k else {}))
+               for name, k in phases.items()]
+    if phases:
+        (folder / 'simparams.json').write_text(
+            json.dumps({'microstructure': {'phases': entries}}))
+    config = HydrationInputConfig.from_dict({'kinetic_overrides': overrides or {}})
+    return HydrationInputService.load_run_kinetics(folder, config)
+
+
+def test_loaded_run_without_recorded_defaults(make, tmp_path):
+    prefs = make()
+    unscaled = {k: v * 1e6 if 'RateConst' in k else v
+                for k, v in builtin('Gypsum').items() if k != 'type'}
+    used = run_kinetics(tmp_path, {
+        'Alite': builtin('Alite'),                      # unchanged
+        'CA2S(am)': old_glass('CA2S(am)'),              # old built-in
+        'CAS2(am)': None,                               # ran Thermodynamic
+        'Quartz': builtin('Quartz', siexp=2.0),         # edited
+        'Gypsum': dict(unscaled, type='Standard'),      # faulty Reset
+        'Portlandite': None,                            # still Thermodynamic
+    })
+    found = {o.phase: (o.is_old_builtin, bool(o.note)) for o in prefs.compare_run(used)}
+    assert found == {'CA2S(am)': (True, False), 'CAS2(am)': (True, False),
+                     'Quartz': (False, False), 'Gypsum': (True, True)}
+
+
+def test_deliberate_edits_are_not_questioned(make):
+    """Recorded defaults separate edits from defaults that changed."""
+    prefs = make()
+    used = {'Quartz': builtin('Quartz', siexp=2.0),
+            'CA2S(am)': old_glass('CA2S(am)')}
+    then = {'Quartz': builtin('Quartz'), 'CA2S(am)': old_glass('CA2S(am)')}
+    found, = prefs.compare_run(used, then)
+    assert (found.phase, found.is_old_builtin) == ('CA2S(am)', True)
+
+
+def test_loaded_run_is_compared_with_the_users_own_default(make):
+    prefs = make()
+    mine = builtin('Quartz', siexp=2.0)
+    prefs.set_user_default('Quartz', mine)
+    assert prefs.compare_run({'Quartz': mine}) == []
+    found, = prefs.compare_run({'Quartz': builtin('Quartz')})
+    assert found.builtin == mine and not found.is_old_builtin
+
+
+def test_run_without_simparams_uses_its_configuration(tmp_path):
+    overrides = {'Quartz': builtin('Quartz'), 'Gypsum': {'type': None}}
+    assert run_kinetics(tmp_path, {}, overrides) == {'Quartz': builtin('Quartz')}
+
+
+def test_recorded_defaults_survive_saving():
+    from app.services.hydration_input_service import HydrationInputConfig
+    config = HydrationInputConfig.from_dict(
+        {'kinetic_defaults_at_run': {'Gypsum': builtin('Gypsum')}})
+    again = HydrationInputConfig.from_dict(json.loads(json.dumps(config.to_dict())))
+    assert again.kinetic_defaults_at_run == {'Gypsum': builtin('Gypsum')}

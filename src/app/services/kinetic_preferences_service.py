@@ -28,6 +28,7 @@ class OutdatedDefault:
     saved: Dict[str, Any]
     builtin: Dict[str, Any]
     is_old_builtin: bool  # saved values are only a copy of an old built-in
+    note: str = ""  # shown to the user with the differences
 
 
 def same_kinetics(a: Dict[str, Any], b: Dict[str, Any],
@@ -181,6 +182,61 @@ class KineticPreferencesService:
         if recorded:
             self._save_preferences()
         return outdated
+
+    def compare_run(
+        self, used: Dict[str, Dict[str, Any]],
+        defaults_at_run: Optional[Dict[str, Dict[str, Any]]] = None
+    ) -> List[OutdatedDefault]:
+        """
+        Find phases for which an earlier run used other kinetics than a new
+        run would by default.
+
+        Args:
+            used: Phase name -> kinetic parameters of the earlier run
+            defaults_at_run: Defaults when that run was set up, if recorded.
+                A phase whose default is still the same is left out: its
+                values were chosen by the user.
+
+        Returns:
+            The differing phases; ``builtin`` holds today's default, which is
+            the user's saved one if there is one
+        """
+        from app.services.kinetic_defaults_service import get_kinetic_defaults_service
+        defaults = get_kinetic_defaults_service()
+        rates = ('dissolutionRateConst', 'diffusionRateConstEarly',
+                 'diffusionRateConstLate')
+
+        changed = []
+        for phase, params in used.items():
+            today = defaults.get_default_params(phase)
+            if params.get('type') == today['type']:
+                params = {**today, **params}  # a run may lack newer parameters
+            if same_kinetics(params, today):
+                continue
+
+            # Through alpha-4.7, Reset to Defaults could pass on rate constants
+            # in umol/m2/s as if they were mol/m2/s
+            builtin = defaults.get_builtin_params(phase)
+            former = defaults.get_former_builtin_params(phase)
+            unscaled = any(
+                rates[0] in b and rates[0] in params
+                and all(math.isclose(params[r], b[r] * 1e6, rel_tol=1e-3)
+                        for r in rates)
+                for b in [builtin] + former)
+            then = (defaults_at_run or {}).get(phase)
+            if then is not None:
+                if same_kinetics(then, today) and not unscaled:
+                    continue
+                former = [then]
+            elif same_kinetics(today, builtin):
+                former = former + [builtin]  # differs only by the old LOI limit
+            changed.append(OutdatedDefault(
+                phase, params, today,
+                unscaled or any(same_kinetics(params, f, old_loi_limit=True)
+                                for f in former),
+                "Rates a million times too large, caused by an error in "
+                "Reset to Defaults" if unscaled else ""))
+        return changed
 
     def resolve_outdated(self, choices: Dict[str, bool]) -> bool:
         """

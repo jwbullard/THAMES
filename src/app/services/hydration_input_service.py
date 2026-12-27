@@ -82,6 +82,9 @@ class HydrationInputConfig:
 
     # Kinetic parameter overrides (phase name -> kinetic params dict)
     kinetic_overrides: Dict[str, Dict[str, Any]] = field(default_factory=dict)
+    # Default kinetics of every phase when the run was set up, so that Load from
+    # previous can tell a changed default from a deliberate edit (from alpha-5)
+    kinetic_defaults_at_run: Dict[str, Dict[str, Any]] = field(default_factory=dict)
 
     # Impurity data overrides (phase name -> impurity dict)
     impurity_overrides: Dict[str, Dict[str, float]] = field(default_factory=dict)
@@ -115,6 +118,7 @@ class HydrationInputConfig:
             "hydration_products": self.hydration_products,
             "product_configurations": self.product_configurations,
             "kinetic_overrides": self.kinetic_overrides,
+            "kinetic_defaults_at_run": self.kinetic_defaults_at_run,
             "impurity_overrides": self.impurity_overrides,
             "adaptive_stepping": self.adaptive_stepping,
             "verbose": self.verbose,
@@ -139,6 +143,7 @@ class HydrationInputConfig:
             hydration_products=data.get("hydration_products", []),
             product_configurations=data.get("product_configurations", {}),
             kinetic_overrides=data.get("kinetic_overrides", {}),
+            kinetic_defaults_at_run=data.get("kinetic_defaults_at_run", {}),
             impurity_overrides=data.get("impurity_overrides", {}),
             adaptive_stepping=data.get("adaptive_stepping", None),
             verbose=data.get("verbose", False),
@@ -691,6 +696,29 @@ class HydrationInputService:
         with open(output_path, 'w') as f:
             json.dump(config.to_dict(), f, indent=2)
         self.logger.debug(f"Saved hydration config to {output_path}")
+
+    @staticmethod
+    def load_run_kinetics(
+        operation_dir: Path, config: HydrationInputConfig
+    ) -> Dict[str, Dict[str, Any]]:
+        """Kinetic parameters each phase of an earlier run actually used.
+
+        Read from the run's simparams.json, because the saved configuration
+        leaves out phases that were Thermodynamic by default. Without a
+        readable simparams.json, returns what the configuration has.
+        """
+        try:
+            with open(operation_dir / "simparams.json", encoding="utf-8") as f:
+                phases = json.load(f)["microstructure"]["phases"]
+            return {
+                gem["gemphasename"]:
+                    phase.get("kinetic_data") or {"type": "Thermodynamic"}
+                for phase in phases
+                for gem in phase.get("gemphase_data", [])
+            }
+        except (OSError, ValueError, KeyError, TypeError):
+            return {name: params for name, params in config.kinetic_overrides.items()
+                    if params.get("type")}
 
     def load_hydration_config(self, config_path: Path) -> HydrationInputConfig:
         """

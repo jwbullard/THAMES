@@ -40,13 +40,33 @@ def describe_change(saved: Dict[str, Any], builtin: Dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+SAVED_DEFAULTS_TEXT = (
+    "THAMES has new built-in kinetics for the phases below, but your "
+    "own saved defaults are being used instead.\n\n"
+    "<b>Checked:</b> switch to the new default.   "
+    "<b>Unchecked:</b> keep yours.\n\n"
+    "Phases are checked if the saved values are just a copy of an old "
+    "built-in default.")
+
+LOADED_RUN_TEXT = (
+    "The run you loaded used different kinetics from today's defaults for "
+    "the phases below. Defaults you saved yourself count as today's "
+    "defaults.\n\n"
+    "<b>Checked:</b> use today's default.   "
+    "<b>Unchecked:</b> keep the loaded run's values.\n\n"
+    "Phases are checked if the run used an old built-in default or values "
+    "known to be wrong. To keep all of the run's kinetics, click Keep All.")
+
+
 class ChangedKineticDefaultsDialog(Gtk.Dialog):
     """One check box per phase: checked means switch to the new default."""
 
-    def __init__(self, parent: Optional[Gtk.Window], outdated):
-        super().__init__(title="Kinetic Defaults Have Changed",
-                         transient_for=parent, modal=True)
-        self.add_button("Ask Me Later", Gtk.ResponseType.CANCEL)
+    def __init__(self, parent: Optional[Gtk.Window], outdated,
+                 title: str = "Kinetic Defaults Have Changed",
+                 text: str = SAVED_DEFAULTS_TEXT,
+                 cancel_label: str = "Ask Me Later"):
+        super().__init__(title=title, transient_for=parent, modal=True)
+        self.add_button(cancel_label, Gtk.ResponseType.CANCEL)
         self.add_button("Apply", Gtk.ResponseType.OK)
         self.set_default_response(Gtk.ResponseType.OK)
         self.set_default_size(560, 420)
@@ -57,13 +77,7 @@ class ChangedKineticDefaultsDialog(Gtk.Dialog):
             getattr(box, f'set_margin_{side}')(15)
 
         label = Gtk.Label()
-        label.set_markup(
-            "THAMES has new built-in kinetics for the phases below, but your "
-            "own saved defaults are being used instead.\n\n"
-            "<b>Checked:</b> switch to the new default.   "
-            "<b>Unchecked:</b> keep yours.\n\n"
-            "Phases are checked if the saved values are just a copy of an old "
-            "built-in default.")
+        label.set_markup(text)
         label.set_line_wrap(True)
         label.set_max_width_chars(70)
         label.set_xalign(0)
@@ -77,6 +91,7 @@ class ChangedKineticDefaultsDialog(Gtk.Dialog):
             text.set_markup(
                 f"<b>{GLib.markup_escape_text(item.phase)}</b>\n<small>"
                 + GLib.markup_escape_text(describe_change(item.saved, item.builtin))
+                + (f"\n<b>{GLib.markup_escape_text(item.note)}</b>" if item.note else "")
                 + "</small>")
             text.set_xalign(0)
             text.set_ellipsize(Pango.EllipsizeMode.END)
@@ -116,3 +131,20 @@ def review_changed_defaults(parent: Optional[Gtk.Window],
         prefs.resolve_outdated(choices)
         if on_changed and any(choices.values()):
             on_changed()
+
+
+def ask_about_loaded_run(parent: Optional[Gtk.Window], changed) -> Dict[str, bool]:
+    """Ask, per phase, whether to replace a loaded run's kinetics by today's.
+
+    Returns:
+        Phase name -> True to use today's default; all False for Keep All
+    """
+    dialog = ChangedKineticDefaultsDialog(
+        parent, changed, title="Loaded Run Used Different Kinetics",
+        text=LOADED_RUN_TEXT, cancel_label="Keep All")
+    response = dialog.run()
+    choices = dialog.get_choices()
+    dialog.destroy()
+    if response != Gtk.ResponseType.OK:
+        return {phase: False for phase in choices}
+    return choices
