@@ -23,19 +23,25 @@ THAMES 1.0.0-alpha.5 - Release Notes
 
   9. **Loss on ignition is no longer cut to 1.** The kinetics dialogs labeled it a mass fraction with a maximum of 1, but it is a mass percent. Pressing OK changed the default of 1.3 % for pozzolanic phases to 1 %, which changed their dissolution rate by about 0.3 %.
 
+  10. **"Load from previous" no longer changes or keeps old kinetics without telling you.** If the loaded run used different kinetics from today's defaults, THAMES lists the phases with both sets of values and asks which to use. Phases that ran with an old default, or with rates made a million times too large by the Reset to Defaults error above, are already checked. **Keep All** repeats the run with its own kinetics. Before, a phase that had no kinetic model by default when the run was made silently got today's default instead. Runs made from alpha-5 on record the defaults, so THAMES asks only if a default has changed since and not about values that you chose yourself.
+
+  11. **Hydration page: changing Cement Type no longer piles up products.** Choosing Limestone and then Portland left the carboaluminates checked. Now the products suggested only for the previous type are unchecked, and products that you checked or unchecked yourself stay as they are.
+
 ### New since alpha-4.7
 
-  10. **Materials page: Normalize.** A new button below the phase list scales all mass fractions by the same factor so that they sum to 1. If the total is more than 0.05 away from 1 it asks first, because a phase may be missing or a value mistyped.
+  12. **Materials page: Normalize.** A new button below the phase list scales all mass fractions by the same factor so that they sum to 1. If the total is more than 0.05 away from 1 it asks first, because a phase may be missing or a value mistyped.
 
-  11. **Check for Updates.** This new item in the Help menu looks on GitHub for a newer version of THAMES and offers to open its release page. THAMES checks only when you ask, sends no information about you or your work, and does not download or install anything.
+  13. **Check for Updates.** This new item in the Help menu looks on GitHub for a newer version of THAMES and offers to open its release page. THAMES checks only when you ask, sends no information about you or your work, and does not download or install anything.
+
+  14. **Hydration page: Reset to Suggested.** This button replaces Select Suggested, which only added products. It checks exactly the default products for the chosen cement type and unchecks all others. Use it after unchecking products by hand, or when starting a new simulation after loading a previous run, because the loaded run's product list stays in place.
 
 ### Changed since alpha-4.7
 
-  12. **Materials page: phase mass fractions must sum to 1 within 0.001.** The dialog used to show a green check for totals within 0.01. Use Normalize if a total is now rejected.
+  15. **Materials page: phase mass fractions must sum to 1 within 0.001.** The dialog used to show a green check for totals within 0.01. Use Normalize if a total is now rejected.
 
-  13. **The link at the bottom right of the window opens the THAMES GitHub page** instead of the Texas A&M University home page.
+  16. **The link at the bottom right of the window opens the THAMES GitHub page** instead of the Texas A&M University home page.
 
-  14. **Arcanite (K2SO4) and Thenardite (Na2SO4) are now Thermodynamic by default** instead of Standard. **This changes early-age results.** These salts dissolve in minutes, but the old rate constants spread their dissolution over several hours. In four test pastes, dissolved potassium at 6 minutes rose 6- to 7-fold and sulfate 2- to 4-fold, and the overall degree of reaction at 1 hour fell by 11-20 % of its value. After 3 days the degree of reaction and hydrate volumes are essentially unchanged. Grains buried inside other solids still dissolve only once they are exposed. To keep the old behavior, set the phase to Standard with the pencil icon on the Hydration page. Operations loaded from a previous run keep the settings they were saved with; if you saved your own defaults for these phases, THAMES asks at startup whether to keep them.
+  17. **Arcanite (K2SO4) and Thenardite (Na2SO4) are now Thermodynamic by default** instead of Standard. **This changes early-age results.** These salts dissolve in minutes, but the old rate constants spread their dissolution over several hours. In four test pastes, dissolved potassium at 6 minutes rose 6- to 7-fold and sulfate 2- to 4-fold, and the overall degree of reaction at 1 hour fell by 11-20 % of its value. After 3 days the degree of reaction and hydrate volumes are essentially unchanged. Grains buried inside other solids still dissolve only once they are exposed. To keep the old behavior, set the phase to Standard with the pencil icon on the Hydration page. If you load a previous run, or saved your own defaults for these phases, THAMES asks which settings to use.
 
 ### Known Limitations
 

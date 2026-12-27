@@ -1195,6 +1195,19 @@ class HydrationProductsService:
 
         return suggested
 
+    def get_default_products_for_cement_type(self, cement_type: str) -> List[str]:
+        """
+        Get the complete default selection for a cement type.
+
+        The suggested lists of the other types are additions to the Portland
+        one (Limestone alone has no ettringite or monosulfate), so the default
+        is the Portland list plus the type's own.
+        """
+        products = self.get_suggested_products_for_cement_type("portland")
+        return products + [
+            name for name in self.get_suggested_products_for_cement_type(cement_type)
+            if name not in products]
+
     def get_all_available_products(self) -> List[str]:
         """
         Get all products that have predefined data.

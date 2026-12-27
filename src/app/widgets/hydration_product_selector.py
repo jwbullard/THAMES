@@ -111,7 +111,10 @@ class HydrationProductSelectorWidget(Gtk.Box):
         self.cement_combo.set_active(cement_types.index(self.cement_type.lower())
                                       if self.cement_type.lower() in cement_types else 0)
         self.cement_combo.connect('changed', self._on_cement_type_changed)
-        self.cement_combo.set_tooltip_text("Select cement type to get suggested products")
+        self.cement_combo.set_tooltip_text(
+            "Check the products suggested for this cement type and uncheck those "
+            "suggested only for the previous one. Your other changes are kept; "
+            "Reset to Suggested undoes them.")
         header.pack_start(self.cement_combo, False, False, 0)
 
         self.pack_start(header, False, False, 0)
@@ -128,8 +131,10 @@ class HydrationProductSelectorWidget(Gtk.Box):
         search_box.pack_start(self.search_entry, True, True, 0)
 
         # Select suggested button
-        suggest_btn = Gtk.Button(label="Select Suggested")
-        suggest_btn.set_tooltip_text("Select products commonly needed for this cement type")
+        suggest_btn = Gtk.Button(label="Reset to Suggested")
+        suggest_btn.set_tooltip_text(
+            "Check exactly the default products for the chosen cement type, "
+            "and uncheck all others")
         suggest_btn.connect('clicked', self._on_select_suggested_clicked)
         search_box.pack_start(suggest_btn, False, False, 0)
 
@@ -251,7 +256,7 @@ class HydrationProductSelectorWidget(Gtk.Box):
 
         # Get products by category
         products_by_category = self.service.get_products_by_category()
-        suggested = set(self.service.get_suggested_products_for_cement_type(self.cement_type))
+        suggested = set(self.service.get_default_products_for_cement_type(self.cement_type))
 
         self.category_iters = {}  # Store category row iters for filtering
 
@@ -638,11 +643,13 @@ class HydrationProductSelectorWidget(Gtk.Box):
         """Handle cement type selection change."""
         index = combo.get_active()
         cement_types = ["portland", "blended", "pozzolanic", "limestone", "slag"]
+        before = set(self.service.get_default_products_for_cement_type(self.cement_type))
         self.cement_type = cement_types[index]
-        # Re-populate to update suggested highlighting
-        self._populate_product_tree()
-        # Auto-select suggested products for the new cement type
-        self._select_suggested_products()
+        after = set(self.service.get_default_products_for_cement_type(self.cement_type))
+        # Exchange only what differs between the two types, so that products
+        # the user checked or unchecked by hand stay as they are
+        self._change_selection(
+            (self.selected_products - (before - after)) | (after - before))
         self.logger.info(f"Cement type changed to: {self.cement_type}")
 
     def _on_search_changed(self, entry):
@@ -659,7 +666,7 @@ class HydrationProductSelectorWidget(Gtk.Box):
         # Filter products
         self.store.clear()
         products_by_category = self.service.get_products_by_category()
-        suggested = set(self.service.get_suggested_products_for_cement_type(self.cement_type))
+        suggested = set(self.service.get_default_products_for_cement_type(self.cement_type))
 
         category_order = [
             ProductCategory.CALCIUM_SILICATE_HYDRATE,
@@ -729,24 +736,25 @@ class HydrationProductSelectorWidget(Gtk.Box):
         self.store.foreach(apply_to_iter, None)
 
     def _on_select_suggested_clicked(self, button):
-        """Select suggested products for current cement type."""
+        """Go back to the default products for the current cement type."""
         self._select_suggested_products()
 
     def _select_suggested_products(self):
-        """Select the suggested products for the current cement type."""
-        suggested = self.service.get_suggested_products_for_cement_type(self.cement_type)
+        """Select exactly the default products for the current cement type."""
+        suggested = self.service.get_default_products_for_cement_type(self.cement_type)
+        self._change_selection(set(suggested))
+        self.logger.info(f"Selected {len(suggested)} suggested products for {self.cement_type}")
 
-        # Add suggested to selected set
-        for gems_name in suggested:
-            self.selected_products.add(gems_name)
+    def _change_selection(self, products: set) -> None:
+        """Replace the selected products and rebuild the list to match."""
+        self.selected_products = set(products)
+        for gems_name in products:
             if gems_name not in self.product_configurations:
                 self._init_product_configuration(gems_name)
 
-        # Update store
-        self._apply_selections_to_store()
+        self._on_search_changed(self.search_entry)  # keeps the current filter
         self._update_count_label()
         self.emit('selection-changed')
-        self.logger.info(f"Selected {len(suggested)} suggested products for {self.cement_type}")
 
     def _on_clear_all_clicked(self, button):
         """Clear all selections."""
