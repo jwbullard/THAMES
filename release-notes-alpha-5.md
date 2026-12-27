@@ -43,6 +43,8 @@ THAMES 1.0.0-alpha.5 - Release Notes
 
   17. **Arcanite (K2SO4) and Thenardite (Na2SO4) are now Thermodynamic by default** instead of Standard. **This changes early-age results.** These salts dissolve in minutes, but the old rate constants spread their dissolution over several hours. In four test pastes, dissolved potassium at 6 minutes rose 6- to 7-fold and sulfate 2- to 4-fold, and the overall degree of reaction at 1 hour fell by 11-20 % of its value. After 3 days the degree of reaction and hydrate volumes are essentially unchanged. Grains buried inside other solids still dissolve only once they are exposed. To keep the old behavior, set the phase to Standard with the pencil icon on the Hydration page. If you load a previous run, or saved your own defaults for these phases, THAMES asks which settings to use.
 
+  18. **Limestone cement: carbonate-bearing ettringite is no longer a default product.** **This changes results for limestone mixes slightly.** GEMS could fail after a few hours when this phase (`SO4_CO3_AFt`) formed while Gypsum and Bassanite were under kinetic control, which is their default. In the limestone paste where this was found, the bulk results at 28 days were nearly the same without it, but ettringite can then take up no carbonate (the carbonate part was 8-9 mol% in that paste). Hemi- and monocarboaluminate are still default products. Check the phase by hand if carbonate in ettringite matters to your work. It is now called **Carbonate ettringite (SO4-CO3 AFt)**; the old name, Thaumasite precursor, was misleading, because the phase contains no silicon. Thaumasite is a separate phase on the list.
+
 ### Known Limitations
 
   (none yet)

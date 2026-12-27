@@ -33,7 +33,7 @@ def choose(selector, cement_type):
 def test_limestone_and_back(selector):
     portland = set(selector.selected_products)
     choose(selector, 'limestone')
-    assert selector.selected_products >= portland | CARBOALUMINATES
+    assert selector.selected_products == portland | CARBOALUMINATES | {'Calcite'}
     choose(selector, 'portland')
     assert selector.selected_products == portland == checked(selector)
 

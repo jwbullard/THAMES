@@ -409,10 +409,12 @@ ADDITIONAL_PRODUCTS: Dict[str, HydrationProductData] = {
 
     "SO4_CO3_AFt": HydrationProductData(
         gems_name="SO4_CO3_AFt",
-        display_name="Thaumasite precursor",
+        display_name="Carbonate ettringite (SO4-CO3 AFt)",
         category=ProductCategory.AFT,
-        description="SO4-CO3 AFt solid solution",
-        suggested_for=["limestone"],
+        description="Solid solution of ettringite and tricarboaluminate",
+        # Not suggested for limestone: with Gypsum and Bassanite under kinetic
+        # control it can stop GEMS after a few hours
+        suggested_for=[],
         default_affinity=[
             {"affinityphase": "Alite", "contactanglevalue": 180},
             {"affinityphase": "Belite", "contactanglevalue": 180},
