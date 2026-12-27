@@ -244,7 +244,7 @@ Long-term, (1) + (2) together are the right answer; (3) is a workaround for the 
 
 ### Mix Design auto-save: surface Pydantic ValidationError instead of silently failing
 
-**LANDED 2026-12-26 (alpha.5).** The auto-save raises an error with readable text, Create Mix shows it in a dialog and stops, and the operation folder is created only just before its first file is written (and removed again if it is still empty after a failure). Still open: clicking Create Mix again with a name whose folder already exists shows only a status message and saves an extra `_MixDesign_vN` design each time, because the name is checked after the save; and the page says a name like `my/mix` "will be saved as mymix" although the save refuses the slash.
+**LANDED 2026-12-26 (alpha.5).** The auto-save raises an error with readable text, Create Mix shows it in a dialog and stops, and the operation folder is created only just before its first file is written (and removed again if it is still empty after a failure). The two related name problems (a used name saved an extra design on every click; `my/mix` was refused although the page said it would be saved as `mymix`) were fixed the same day.
 
 **Identified:** 2026-06-04 (Session 47, root-causing the empty `ccr152-ws45-32` orphan folder).
 

@@ -742,6 +742,11 @@ class MixDesignPanel(Gtk.Box):
         if self.auto_calculate_enabled:
             self._trigger_calculation()
     
+    @staticmethod
+    def _safe_mix_name(mix_name: str) -> str:
+        """The name as used for the operation, its folder and the saved mix design."""
+        return "".join(c for c in mix_name.strip() if c.isalnum() or c in ['_', '-'])
+
     def _validate_mix_name(self) -> bool:
         """Validate mix name for directory conflicts and invalid characters."""
         mix_name = self.mix_name_entry.get_text().strip()
@@ -753,7 +758,7 @@ class MixDesignPanel(Gtk.Box):
             return True
         
         # Create safe folder name (same logic as used in operations)
-        mix_name_safe = "".join(c for c in mix_name if c.isalnum() or c in ['_', '-'])
+        mix_name_safe = self._safe_mix_name(mix_name)
         
         # Check for invalid characters
         if mix_name != mix_name_safe:
@@ -966,7 +971,7 @@ class MixDesignPanel(Gtk.Box):
         self.logger.debug(f"DEBUG: component_rows count={len(self.component_rows)}")
         
         # Show immediate feedback that operation is starting
-        mix_name = self.mix_name_entry.get_text().strip() or "Untitled Mix"
+        mix_name = self._safe_mix_name(self.mix_name_entry.get_text())
         self.logger.info(f"Mix name for generation: '{mix_name}'")
 
         # Refuse to launch micgen on a mix that cannot pass validation.
@@ -979,6 +984,14 @@ class MixDesignPanel(Gtk.Box):
         # an operation with no saved mix design.
         if not self.mix_name_entry.get_text().strip():
             blocking_errors = ["Mix name is required. Enter a name at the top of the page."] + blocking_errors
+        # Check the name again here, before anything is saved: the folder may have
+        # appeared since the name was typed (by creating this same mix, for example).
+        elif not self._validate_mix_name():
+            blocking_errors = [
+                f"An operation folder named '{mix_name}' already exists. Enter a different mix name."
+                if mix_name else
+                "The mix name needs at least one letter or digit."
+            ] + blocking_errors
         if not blocking_errors:
             mix_design = self._create_mix_design_from_ui()
             if mix_design is None:
@@ -1023,7 +1036,7 @@ class MixDesignPanel(Gtk.Box):
         dialog.format_secondary_text(
             f"This will create a 3D microstructure for mix: {mix_name}\n\n"
             "The process may take several minutes to complete.\n"
-            "Files will be saved to: Operations/{}/".format("".join(c for c in mix_name if c.isalnum() or c in ['_', '-']))
+            f"Files will be saved to: Operations/{mix_name}/"
         )
         
         response = dialog.run()
@@ -5669,7 +5682,7 @@ class MixDesignPanel(Gtk.Box):
         from pydantic import ValidationError
         try:
             # Get the current mix name
-            base_mix_name = self.mix_name_entry.get_text().strip()
+            base_mix_name = self._safe_mix_name(self.mix_name_entry.get_text())
             if not base_mix_name:
                 raise ValueError("Mix name is required")
             
