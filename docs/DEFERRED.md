@@ -1940,7 +1940,7 @@ The gradient form held up better late in dissolution, because small fragments fa
 
 ---
 
-### A GEMS failure in `calculateSI` ends the run, though the main solve retries
+### A GEMS failure in `calculateSI` ends the run, though the main solve retries — FIXED 2026-12-26 for ordinary runs (backend 6.0.5)
 
 **Kind:** Latent bug class.
 
@@ -1950,9 +1950,17 @@ The gradient form held up better late in dissolution, because small fragments fa
 
 **Proposed fix.** Treat a `calculateSI` failure like a main-solve failure: retry, or skip the SI update for that step and keep the previous values, with a logged warning. It should not throw out of `doCycle`.
 
+**FIXED (backend 6.0.5) for ordinary runs, by removing the second solve.** Correction to the symptom above: `calculateSI` did retry, raising a floor on every dissolved element tenfold each time (from 1e-8 to 1e-3 mol), and gave up only after that. That floor was a bug in itself. Dissolved Al and Fe are usually far below 1e-8 mol, so the second solve added some in nearly every cycle, and the SI of any phase containing them came out too large: ettringite 1e4 to 1e13 at early ages when its true value was about 1, OH-hydrotalcite 3e12 at 28 days. The error reached the SI output files and any Standard, Saturating Rate, Pozzolanic or nucleation rate for such a phase. SI now comes from the main solve, which matches a hand calculation for kinetically controlled portlandite up to SI 3,000 and for ettringite held at SI 5.
+
+Runs with fixed or attack concentrations still need the second solve, because the reservoir refills the solution after the main solve; without it the 11 mM Ca Garrault run fell to 1.4 mM Ca and ran away. There it now starts with no floor, and raises one only if GEMS fails. It can still end a run after the last retry: the sealed `co3-off` paste, which holds Na⁺ and CO₃²⁻ fixed, now stops at 53 h (65.7 h in October). See "Fixed CO₃²⁻ in a sealed paste" below. When GEMS needs the floor, the SI of phases with scarce elements is too large for that cycle.
+
+The second solve was also hiding a charge error: raising the starting concentrations to the 1e-5 mol minimum left -1e-5 mol of net charge with the default K⁺/SO₄²⁻ solution. `setInitialElectrolyteComposition` now balances it with H⁺ or OH⁻.
+
+Before and after, four pastes (24 h to 28 d): degree of reaction within 0.0032 at every age, phase volumes within 0.7 vol%, and all final values within 0.001. The two fixed-Ca runs give identical CSV files.
+
 ---
 
-### GEMS exceptions record only "Backend died before completion"
+### GEMS exceptions record only "Backend died before completion" — FIXED 2026-12-26 (backend 6.0.5)
 
 **Kind:** Latent bug class (provenance).
 
@@ -1961,6 +1969,8 @@ The gradient form held up better late in dissolution, because small fragments fa
 **Symptom.** When the `calculateSI` exception above ends a run, `run_metadata.json` says `exit_code 1`, `"Backend died before completion"`, `"No specific error reason recorded"`. The reason is only in `run.stderr`. Same class as the S74 ("no more water") and S76 ("no room to place hydration products") gaps.
 
 **Proposed fix.** Call `runmeta::finalize(1, "GEMS failed in <function>: <code>", ...)` in the handler that catches the `GEMException`, as the ChemicalSystem-constructor handlers already do.
+
+**FIXED (backend 6.0.5).** `Controller::calculateState` no longer calls `exit(1)`; the exception reaches `main()`, which records "GEMS could not solve the chemistry" and the function and GEMS message. Checked with a forced failure.
 
 ---
 
