@@ -1475,7 +1475,8 @@ class OperationsMonitoringPanel(Gtk.Box):
             # Skip process monitoring for database-sourced operations that don't have process handles AND no stdout files
             # BUT still allow UI updates for running operations (they need duration/progress updates)
             is_database_sourced = hasattr(operation, 'metadata') and operation.metadata.get('source') == 'database'
-            has_process_handle = hasattr(operation, 'process') and operation.process is not None
+            # A pid without a handle is a run reattached after a restart
+            has_process_handle = operation.process is not None or operation.pid is not None
             
             # For database-sourced operations, check if they have files to monitor
             can_monitor_progress = False
@@ -1539,7 +1540,12 @@ class OperationsMonitoringPanel(Gtk.Box):
                 if not operation.is_process_running():
                     # Process has ended, determine if it completed successfully
                     self.logger.debug(f"Process {operation.id} ({operation.name}) has ended")
-                    
+
+                    if operation.process is None and operation.pid:
+                        # Reattached after a restart: no exit code to read
+                        self._finish_without_exit_code(operation, OperationStatus.FAILED)
+                        continue
+
                     if operation.process and operation.process.returncode is not None:
                         return_code = operation.process.returncode
                         self.logger.info(f"Process {operation.id} exit code: {return_code}")
@@ -1751,6 +1757,10 @@ class OperationsMonitoringPanel(Gtk.Box):
                 if operation_dir:
                     import os
                     import json
+
+                    outcome = read_run_outcome(operation_dir)
+                    if outcome is not None and not outcome.finalized:
+                        return False  # still running, however close to the end
 
                     # Check for progress.json in operation directory (THAMES writes it there)
                     progress_file = os.path.join(operation_dir, "progress.json")
@@ -3758,20 +3768,106 @@ class OperationsMonitoringPanel(Gtk.Box):
         op_dir = self._get_operation_directory(operation)
         if not op_dir:
             return []
-        try:
-            op_dir = os.path.normcase(os.path.realpath(op_dir))
-        except OSError:
-            return []
-        found = []
+        return self._backend_processes_by_folder().get(
+            os.path.normcase(os.path.realpath(op_dir)), [])
+
+    def _backend_processes_by_folder(self) -> Dict[str, List[psutil.Process]]:
+        """All running backend processes, keyed by the folder they run in."""
+        found: Dict[str, List[psutil.Process]] = {}
         for proc in psutil.process_iter(['name']):
             try:
                 if (proc.info['name'] or '').lower() not in self._BACKEND_PROCESS_NAMES:
                     continue
-                if os.path.normcase(os.path.realpath(proc.cwd())) == op_dir:
-                    found.append(proc)
+                folder = os.path.normcase(os.path.realpath(proc.cwd()))
             except (psutil.NoSuchProcess, psutil.AccessDenied, OSError):
                 continue
+            found.setdefault(folder, []).append(proc)
         return found
+
+    def _reattach_running_process(self, operation, procs: List[psutil.Process]) -> None:
+        """Follow a run started before THAMES was restarted."""
+        operation.pid = procs[0].pid
+        operation.working_directory = self._get_operation_directory(operation)
+        operation.end_time = None
+        operation.status = OperationStatus.RUNNING
+        operation.current_step = "Started before THAMES was restarted"
+        try:
+            if operation.start_time is None:
+                operation.start_time = datetime.utcfromtimestamp(procs[0].create_time())
+            suspended = procs[0].status() == psutil.STATUS_STOPPED
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            suspended = False
+        if suspended:
+            operation.status = OperationStatus.PAUSED
+            operation.paused_time = self._last_output_time(operation) or datetime.utcnow()
+
+    def _last_output_time(self, operation) -> Optional[datetime]:
+        """When a run last wrote its progress or outcome file (UTC)."""
+        folder = self._get_operation_directory(operation)
+        if not folder:
+            return None
+        times = []
+        for name in (os.path.join("Result", "run_metadata.json"), "progress.json",
+                     "elastic_progress.json", "micgen_progress.json", "micgen_progress.txt"):
+            try:
+                times.append(os.path.getmtime(os.path.join(folder, name)))
+            except OSError:
+                continue
+        return datetime.utcfromtimestamp(max(times)) if times else None
+
+    def _finished_status_from_files(self, operation) -> Optional[OperationStatus]:
+        """How a run whose exit code is unknown ended, from the files it left.
+
+        Returns None if it did not record an ending (killed, or crashed).
+        """
+        folder = self._get_operation_directory(operation)
+        if not folder:
+            return None
+        if operation.operation_type == OperationType.MICROSTRUCTURE_GENERATION:
+            # micgen reports 100 % only after its images are written
+            try:
+                with open(os.path.join(folder, "micgen_progress.json"), 'r') as f:
+                    text = f.read().strip()
+                done = json.loads(text[5:] if text.startswith("json ") else text)["percent_complete"] >= 100
+            except (OSError, ValueError, KeyError, TypeError):
+                return None
+            return OperationStatus.COMPLETED if done and self._verify_operation_completion(operation) else None
+        outcome = read_run_outcome(folder)
+        if outcome is None or not outcome.finalized:
+            return None
+        return OperationStatus.FAILED if outcome.failed else OperationStatus.COMPLETED
+
+    def _finish_without_exit_code(self, operation, if_unrecorded: OperationStatus) -> None:
+        """Settle a run that ended while nobody held its process handle."""
+        status = self._finished_status_from_files(operation)
+        operation.end_time = self._last_output_time(operation) or datetime.utcnow()
+        operation.pid = None
+        if status is None:
+            operation.status = if_unrecorded
+            operation.current_step = "Ended without finishing"
+            operation.error_message = "The process ended without recording a result"
+            if operation.operation_type == OperationType.HYDRATION_SIMULATION:
+                fraction = progress_fraction(self._get_operation_directory(operation) or "")
+                if fraction is not None:
+                    operation.progress = fraction
+        else:
+            operation.status = status
+            operation.current_step = "Process completed"
+            if status == OperationStatus.COMPLETED:
+                operation.progress = 1.0
+            else:
+                outcome = read_run_outcome(self._get_operation_directory(operation))
+                operation.error_message = outcome.exit_reason
+                operation.current_step = f"FAILED: {outcome.exit_reason}"
+            self._check_hydration_exit_status(operation)
+        operation.completed_steps = operation.total_steps
+        self._update_operation_in_database(operation)
+        self.logger.info(f"{operation.name} ended without an exit code: {operation.status.value}")
+        if operation.status == OperationStatus.COMPLETED:
+            if operation.operation_type == OperationType.MICROSTRUCTURE_GENERATION:
+                self._on_microstructure_generation_completed(operation)
+            elif operation.operation_type == OperationType.ELASTIC_MODULI_CALCULATION:
+                self._on_elastic_moduli_calculation_completed(operation)
 
     def _stop_operation(self, operation_id: str) -> None:
         """Stop an operation by terminating the underlying process.
@@ -5179,43 +5275,36 @@ class OperationsMonitoringPanel(Gtk.Box):
             
             self.logger.info(f"Successfully loaded {successful_conversions} operations from database ({failed_conversions} failed)")
 
-            # Reconcile orphaned RUNNING operations. An op marked RUNNING in the
-            # database with no live process attached (either preserved from a
-            # previous in-memory refresh, or still responding to is_process_running())
-            # is a leftover from a previous session that crashed, was force-quit,
-            # or was stopped via a code path that did not persist CANCELLED.
-            # Reclassify these as CANCELLED and write back, so subsequent loads
-            # don't treat them as live and downstream sync code (e.g. hydration
-            # progress polling) doesn't get confused.
+            # Reconcile operations left by a previous session. The simulators
+            # keep running when THAMES closes, so look for them by the folder
+            # they run in:
+            # - still running: follow it again (also if an older version marked
+            #   it Cancelled);
+            # - finished meanwhile: take the outcome from the files it wrote;
+            # - neither (killed, crashed, computer restarted): CANCELLED.
             reconciled = 0
+            live = self._backend_processes_by_folder()
             for ui_op in list(self.operations.values()):
-                if ui_op.status != OperationStatus.RUNNING:
+                if ui_op.status not in (OperationStatus.RUNNING, OperationStatus.CANCELLED):
                     continue
                 # Preserved process means the caller of _load_operations_from_database
                 # had a live reference before the refresh; keep those untouched.
                 if ui_op.name in preserved_processes:
                     continue
-                # Live process still alive? (rare: another instance or attached-by-pid)
-                try:
-                    if ui_op.is_process_running():
-                        continue
-                except Exception:
-                    pass
-                self.logger.info(
-                    f"Reconciling orphaned RUNNING operation on load: {ui_op.name} "
-                    "-> CANCELLED (no live process attached)"
-                )
-                ui_op.status = OperationStatus.CANCELLED
-                ui_op.end_time = datetime.utcnow()
-                if not ui_op.current_step:
-                    ui_op.current_step = "Cancelled (no live process detected on load)"
-                try:
+                folder = self._get_operation_directory(ui_op) if (
+                    live or ui_op.status == OperationStatus.RUNNING) else None
+                procs = live.get(os.path.normcase(os.path.realpath(folder)), []) if folder else []
+                if procs:
+                    self.logger.info(f"Reattached to running operation {ui_op.name} (PID {procs[0].pid})")
+                    self._reattach_running_process(ui_op, procs)
                     self._update_operation_in_database(ui_op)
-                except Exception as e:
-                    self.logger.warning(f"Failed to persist reconciled CANCELLED status for {ui_op.name}: {e}")
+                elif ui_op.status == OperationStatus.RUNNING:
+                    self._finish_without_exit_code(ui_op, OperationStatus.CANCELLED)
+                else:
+                    continue
                 reconciled += 1
             if reconciled:
-                self.logger.info(f"Reconciled {reconciled} orphaned RUNNING operation(s) on load")
+                self.logger.info(f"Reconciled {reconciled} operation(s) from a previous session")
 
             # Force UI update after loading - CRITICAL for fixing empty panel issue
             from gi.repository import GLib
@@ -5470,7 +5559,8 @@ class OperationsMonitoringPanel(Gtk.Box):
                 name=operation.name,
                 status=db_status,
                 progress=operation.progress,
-                current_step=operation.current_step
+                current_step=operation.current_step,
+                completed_at=operation.end_time
             )
             
             if success:

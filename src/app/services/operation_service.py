@@ -116,8 +116,12 @@ class OperationService:
             self.logger.error(f"Error deleting operation {name}: {e}")
             return False
     
-    def update_status(self, name: str, status: OperationStatus, progress: float = None, current_step: str = None) -> bool:
-        """Update operation status and progress."""
+    def update_status(self, name: str, status: OperationStatus, progress: float = None, current_step: str = None,
+                      completed_at: datetime = None) -> bool:
+        """Update operation status and progress.
+
+        completed_at is when a finished operation ended (default: now).
+        """
         try:
             with self.db_service.get_session() as session:
                 operation = session.query(Operation).filter(Operation.name == name).first()
@@ -128,7 +132,7 @@ class OperationService:
                     if current_step is not None:
                         operation.current_step = current_step
                     if status in [OperationStatus.COMPLETED, OperationStatus.FAILED, OperationStatus.CANCELLED]:
-                        operation.completed_at = datetime.utcnow()
+                        operation.completed_at = completed_at or datetime.utcnow()
                     session.commit()
                     self.logger.debug(f"Updated operation {name}: status={status.value}, progress={progress}")
                     return True

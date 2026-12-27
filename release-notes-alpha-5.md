@@ -27,23 +27,26 @@ THAMES 1.0.0-alpha.5 - Release Notes
 
   11. **Hydration page: changing Cement Type no longer piles up products.** Choosing Limestone and then Portland left the carboaluminates checked. Now the products suggested only for the previous type are unchecked, and products that you checked or unchecked yourself stay as they are.
 
+  12. **Runs that are still going when THAMES closes are no longer marked Cancelled.** Hydration, microstructure and elastic runs keep going when THAMES is closed or crashes, but on reopening they were all shown as Cancelled, even while they were still working or after they had finished. Now THAMES finds a run that is still going and follows it again, so that Pause and Stop work on it. A run that ended in the meantime shows how it really ended (Completed or Failed) and when. Only a run that ended without recording a result, for example because the computer was restarted, is marked Cancelled.
+  13. **Long hydration runs are no longer shown as Completed at 95 % of their final time** while they are still running.
+
 ### New since alpha-4.7
 
-  12. **Materials page: Normalize.** A new button below the phase list scales all mass fractions by the same factor so that they sum to 1. If the total is more than 0.05 away from 1 it asks first, because a phase may be missing or a value mistyped.
+  14. **Materials page: Normalize.** A new button below the phase list scales all mass fractions by the same factor so that they sum to 1. If the total is more than 0.05 away from 1 it asks first, because a phase may be missing or a value mistyped.
 
-  13. **Check for Updates.** This new item in the Help menu looks on GitHub for a newer version of THAMES and offers to open its release page. THAMES checks only when you ask, sends no information about you or your work, and does not download or install anything.
+  15. **Check for Updates.** This new item in the Help menu looks on GitHub for a newer version of THAMES and offers to open its release page. THAMES checks only when you ask, sends no information about you or your work, and does not download or install anything.
 
-  14. **Hydration page: Reset to Suggested.** This button replaces Select Suggested, which only added products. It checks exactly the default products for the chosen cement type and unchecks all others. Use it after unchecking products by hand, or when starting a new simulation after loading a previous run, because the loaded run's product list stays in place.
+  16. **Hydration page: Reset to Suggested.** This button replaces Select Suggested, which only added products. It checks exactly the default products for the chosen cement type and unchecks all others. Use it after unchecking products by hand, or when starting a new simulation after loading a previous run, because the loaded run's product list stays in place.
 
 ### Changed since alpha-4.7
 
-  15. **Materials page: phase mass fractions must sum to 1 within 0.001.** The dialog used to show a green check for totals within 0.01. Use Normalize if a total is now rejected.
+  17. **Materials page: phase mass fractions must sum to 1 within 0.001.** The dialog used to show a green check for totals within 0.01. Use Normalize if a total is now rejected.
 
-  16. **The link at the bottom right of the window opens the THAMES GitHub page** instead of the Texas A&M University home page.
+  18. **The link at the bottom right of the window opens the THAMES GitHub page** instead of the Texas A&M University home page.
 
-  17. **Arcanite (K2SO4) and Thenardite (Na2SO4) are now Thermodynamic by default** instead of Standard. **This changes early-age results.** These salts dissolve in minutes, but the old rate constants spread their dissolution over several hours. In four test pastes, dissolved potassium at 6 minutes rose 6- to 7-fold and sulfate 2- to 4-fold, and the overall degree of reaction at 1 hour fell by 11-20 % of its value. After 3 days the degree of reaction and hydrate volumes are essentially unchanged. Grains buried inside other solids still dissolve only once they are exposed. To keep the old behavior, set the phase to Standard with the pencil icon on the Hydration page. If you load a previous run, or saved your own defaults for these phases, THAMES asks which settings to use.
+  19. **Arcanite (K2SO4) and Thenardite (Na2SO4) are now Thermodynamic by default** instead of Standard. **This changes early-age results.** These salts dissolve in minutes, but the old rate constants spread their dissolution over several hours. In four test pastes, dissolved potassium at 6 minutes rose 6- to 7-fold and sulfate 2- to 4-fold, and the overall degree of reaction at 1 hour fell by 11-20 % of its value. After 3 days the degree of reaction and hydrate volumes are essentially unchanged. Grains buried inside other solids still dissolve only once they are exposed. To keep the old behavior, set the phase to Standard with the pencil icon on the Hydration page. If you load a previous run, or saved your own defaults for these phases, THAMES asks which settings to use.
 
-  18. **Limestone cement: carbonate-bearing ettringite is no longer a default product.** **This changes results for limestone mixes slightly.** GEMS could fail after a few hours when this phase (`SO4_CO3_AFt`) formed while Gypsum and Bassanite were under kinetic control, which is their default. In the limestone paste where this was found, the bulk results at 28 days were nearly the same without it, but ettringite can then take up no carbonate (the carbonate part was 8-9 mol% in that paste). Hemi- and monocarboaluminate are still default products. Check the phase by hand if carbonate in ettringite matters to your work. It is now called **Carbonate ettringite (SO4-CO3 AFt)**; the old name, Thaumasite precursor, was misleading, because the phase contains no silicon. Thaumasite is a separate phase on the list.
+  20. **Limestone cement: carbonate-bearing ettringite is no longer a default product.** **This changes results for limestone mixes slightly.** GEMS could fail after a few hours when this phase (`SO4_CO3_AFt`) formed while Gypsum and Bassanite were under kinetic control, which is their default. In the limestone paste where this was found, the bulk results at 28 days were nearly the same without it, but ettringite can then take up no carbonate (the carbonate part was 8-9 mol% in that paste). Hemi- and monocarboaluminate are still default products. Check the phase by hand if carbonate in ettringite matters to your work. It is now called **Carbonate ettringite (SO4-CO3 AFt)**; the old name, Thaumasite precursor, was misleading, because the phase contains no silicon. Thaumasite is a separate phase on the list.
 
 ### Known Limitations
 

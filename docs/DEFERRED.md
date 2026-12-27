@@ -87,6 +87,8 @@ Add new items at the bottom with date, short title, context, and proposed fix. S
 
 ### Reconciler marks live operations CANCELLED when UI is restarted
 
+**LANDED 2026-12-26 (alpha.5).** No PID is stored: `_load_operations_from_database` finds a surviving process by the folder it runs in (`_backend_processes_by_folder`) and follows it by pid. Runs that ended meanwhile are settled from their files (`_finish_without_exit_code`). Rows marked Cancelled by an older version are picked up again if their process is alive, which also covers the secondary fix for that case. Tested with real hydration and micgen runs across restarts on macOS; elastic only by unit test; not yet tried on Windows or in a packaged app.
+
 **Identified:** 2026-04-23 (Windows alpha smoke-test session)
 
 **Symptom.** When the THAMES UI process (`python.exe`) is killed or crashes while a child operation (e.g. `micgen.exe`, `thames.exe`) is still running, the next UI launch flips that operation's DB row from `RUNNING` to `CANCELLED` — even though the child process is alive and continues to write output. The user, seeing "Cancelled," deletes the operation; the DB row is removed but the on-disk operation folder is left behind, and the still-running child process eventually finishes work that nobody is tracking.
