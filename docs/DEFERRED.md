@@ -2935,3 +2935,11 @@ Write a file listing each particle in an initial microstructure: particle id (as
 **Identified:** 2026-12-26
 
 Running pytest without naming `tests/` also collects the old scripts in the repository root. One of them (`test_materials_ui.py`) creates a "Test Portland Cement" material in `src/data/database/thames.db`, the seed database that ships with THAMES, and leaves it there. Set `testpaths = tests` for pytest, and delete the old scripts or move the useful ones to `tests/` with a temporary database.
+
+### Sulfate-attack and leaching solutions are reset without balancing the charge
+
+**Kind.** Latent bug class. Found 2026-12-27 while fixing fixed concentrations (backend 6.0.7).
+
+**Where.** The attack branch of `ChemicalSystem::setElectrolyteComposition` sets each attack species to its concentration every cycle, before and after the main solve, and does not balance the charge this adds. In the fixed-concentration branch the same omission made GEMS supply the missing charge as O2@, H+ or HS-, and the reset before the solve kept products from forming.
+
+**Not tested.** Whether attack runs show the same errors. Check the pH, O2@ and HS- columns of an attack run in cement paste first. The fix would be to call `balanceFixedReset` (made general) from the attack branch.

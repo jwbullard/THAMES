@@ -38,7 +38,15 @@ THAMES 1.0.0-alpha.5 - Release Notes
 
   17. **Saturation indices are now correct for phases whose elements are scarce in solution (backend 6.0.5).** THAMES calculated saturation indices in a separate step that first added a small amount of every scarce dissolved element, usually aluminum and iron. The index of any phase containing them came out far too high: in ordinary pastes, ettringite could be listed at 10,000 to 10 million in the first hours when its true value was about 1. **Do not rely on saturation indices of phases containing aluminum, iron or magnesium from earlier versions** (`_SI.csv`, `_SI_MeniscusCorrected.csv` and their plots). With the default kinetics the simulations themselves change very little: in four pastes run for up to 28 days, the degree of reaction changed by no more than 0.0032 at any age. Results would have been wrong if you put a hydrate containing one of these elements, such as ettringite, under Standard, Saturating Rate or Pozzolanic kinetics.
 
-  18. **Fixed concentrations are now held much closer to the values you set (backend 6.0.6).** When a dissolved species on the Hydration page was set to Fixed, THAMES applied each correction twice, so the solution drifted away from its target. In two alite pastes with calcium fixed at 11 and 22 mM, total dissolved calcium ended about 6 % too high; it is now within 0.3 %. Peak dissolved silicon in the 11 mM paste falls from 105 to 86 μM, close to the measured 85 μM (Garrault and Nonat, 2001). A species can still drift from its value during a time step, most of all one that precipitates readily, such as carbonate in cement paste. **Results of runs with fixed concentrations will change.** Runs that use only initial concentrations are not affected.
+  18. **Fixed concentrations now work in cement paste (backend 6.0.6 and 6.0.7).** Setting a dissolved species to Fixed on the Hydration page had three faults:
+
+      - Each correction was applied twice, so the solution drifted from its target.
+      - Dissolved material was removed before it could form products. In a Portland cement paste with Ca+2 and OH- fixed, C-S-H reached only 24 % by volume at 28 days, no portlandite formed, and silica built up in solution.
+      - The corrections were not balanced in charge, so the pH fell to between 7 and 9 and oxygen or sulfide appeared.
+
+      THAMES now corrects the solution after the products have formed, and balances the charge by letting the other ions leave in proportion to their concentrations, as in an exchange with a large reservoir. The same paste now holds pH 12.5 and reaches 54 % C-S-H. In two alite pastes, peak dissolved silicon is 80 and 32 μM, against measured values of 85 and 35 μM (Garrault and Nonat, 2001). **Results of all runs with fixed concentrations will change.** Runs that use only initial concentrations are not affected.
+
+      Two things to know: fixing Ca+2 and OH- in a cement paste leaches out nearly all of its potassium and sodium, in the example within about 12 hours; and a fixed species can still drift from its value while the paste reacts quickly (Ca+2 was about 80 % too high at 1 hour in the example).
 
   19. **A run that stops because the chemistry could not be solved now says so.** The Operations page showed only "Backend died before completion". It now gives the reason.
 
