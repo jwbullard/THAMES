@@ -585,8 +585,7 @@ Species maintained at constant concentration:
 
 #### Attack Conditions
 
-Species that increase over time:
-- Used for sulfate attack or chloride ingress simulations
+Not available yet. THAMES does not offer sulfate attack, leaching, or chloride ingress simulations in the interface. The sulfate attack and leaching simulations that can be started from the command line are not reliable in this version and should not be used.
 
 The **Charge Balance** indicator shows whether the solution is electrically neutral (required for GEMS calculations).
 

@@ -2936,10 +2936,39 @@ Write a file listing each particle in an initial microstructure: particle id (as
 
 Running pytest without naming `tests/` also collects the old scripts in the repository root. One of them (`test_materials_ui.py`) creates a "Test Portland Cement" material in `src/data/database/thames.db`, the seed database that ships with THAMES, and leaves it there. Set `testpaths = tests` for pytest, and delete the old scripts or move the useful ones to `tests/` with a temporary database.
 
-### Sulfate-attack and leaching solutions are reset without balancing the charge
+### Sulfate attack and leaching: the clock runs backward with adaptive time steps
+
+**Kind.** Latent bug class. Found 2026-12-27 (backend 6.0.7). Fix this before the charge error below.
+
+**Symptom.** With adaptive time steps on (the default), simulated time jumps back when the attack begins: from 6.0 h to 0.068 h in a leaching run of the 100^3 cement paste, and then about 60 more times. Results after the attack begins are not usable.
+
+**Cause.** In the attack branch of `Controller::doCycle` (`Controller.cc:1545`) the next time is `time_[i - 1]`, from the list made at the start of the run. Adaptive steps do not follow that list, so the position `i` points to a much earlier time. With adaptive steps off, the clock ran correctly up to the attack; the attack itself was not reached in the time allowed.
+
+**Fix tried in a scratch copy.** Step from `lastGoodTime_`, limited by the kinetic time step, the next output time and `endAttackTime_`, and stop at `endAttackTime_`. Three short runs then kept a correct clock, and a sulfate attack run finished. A GEMS failure during the attack still ends the run, because that branch does not retry with a smaller step.
+
+**Reach.** The interface always writes simulation type 2 (hydration), so only a hand-edited `input.in` (type 3 or 4) is affected.
+
+**Warning in place.** The backend prints a warning for types 3 and 4 and records it in `run_metadata.json` (`run.warning`). When this fault and the charge error below are both fixed, remove it from `thames.cc`, and update the alpha-5 Known Limitation and User Manual section 6.3.
+
+---
+
+### Sulfate attack and leaching: solutions are reset without balancing the charge
 
 **Kind.** Latent bug class. Found 2026-12-27 while fixing fixed concentrations (backend 6.0.7).
 
-**Where.** The attack branch of `ChemicalSystem::setElectrolyteComposition` sets each attack species to its concentration every cycle, before and after the main solve, and does not balance the charge this adds. In the fixed-concentration branch the same omission made GEMS supply the missing charge as O2@, H+ or HS-, and the reset before the solve kept products from forming.
+**Where.** The attack branch of `ChemicalSystem::setElectrolyteComposition` sets each attack species to its concentration every cycle, before and after the main solve, and does not balance the charge this adds. GEMS makes up the charge with HS-, O2@ or OH-.
 
-**Not tested.** Whether attack runs show the same errors. Check the pH, O2@ and HS- columns of an attack run in cement paste first. The fix would be to call `balanceFixedReset` (made general) from the attack branch.
+**Measured (scratch copy with the clock corrected; attacks of 2.4 h on a young cement paste).** "Balanced" means `balanceFixedReset` applied to the attack species, and no reset before the solve.
+
+| Run | Current | Balanced |
+|---|---|---|
+| Sulfate attack, 0.1 M Na2SO4: HS- after 2.4 h | 0.06 M | 3e-5 M |
+| Same: K+ | stays at 0.6 M | falls to 0.08 M |
+| Leaching, same solution: HS- after 2.4 h | 0.05 M | 3e-5 M |
+| Leaching, nearly pure water, start of attack | O2@ 0.02 M, OH- about 1e-12 M | no O2@, OH- 0.03 M |
+
+The solids differed little in this short time: with 0.1 M Na2SO4 leaching, ettr-AlFe went from 5.03 to 5.12 vol% when balanced and did not grow otherwise. Not tested: mature pastes, long exposures.
+
+**Fix.** Make `balanceFixedReset` general and call it from the attack branch; drop the reset before the solve.
+
+**Also decide.** Kinetic reactions stop when the attack begins, by design, so a paste cannot hydrate during an attack.
