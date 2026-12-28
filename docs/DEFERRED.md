@@ -2251,6 +2251,8 @@ Run `HY-C168-ws045-m01` for 9 h at each step and check `_icmoles.csv` H. That ta
 
 ### `checkICMoles` creates mass: each IC-floor trigger adds about 1e-5 mol of the element
 
+**FIXED 2026-12-27 (backend 6.0.8).** `checkICMoles` now adds only the shortfall, as the neutral oxide, through `ICMoles_` alone, and tops up an element held in a kinetic phase only to `ICTHRESH`. In a saturated cement168 paste (28 d) the extra Mg went from 6.1e-5 mol to 0. Still open from the list below: the element-balance check per cycle and the Inert kinetic type. Not explained: with Ca+2 and OH- fixed, portlandite at 28 d is 7.9 vol% instead of 8.4, and the limestone paste with fixed carbonate has more failed GEMS attempts (332 instead of 101 by 132 h, where both stop). Peak dissolved Si in the 11 mM Garrault run is 71 instead of 80 uM (measured 85): about half of the difference was MgSiO3@ formed from the extra Mg, in a paste that has no Mg; the rest is less CaSiO3@, with the peak one time step later. The remaining traces are still about 4 uM of that peak.
+
 **Found 2026-10-07** in the MSMSE revision mass audit (c6f84fb; the code is unchanged in this respect at HEAD unless fixed since).
 
 **Symptom.** In saturated cement168 pastes (`Data/Revision1Runs/C168sat` in THAMES-Tests-2026), total Mg in `_icmoles.csv` is flat until about 80 h, then rises in steps of 1e-5 mol to +0.13 % (N = 100) and up to +0.16 % by 28 d. The extra Mg ends up in periclase, which grows. All other major elements (Al, Ca, Fe, K, S, Si) are constant to the 5 printed digits. Silica-fume pastes show no drift over 72 d.
