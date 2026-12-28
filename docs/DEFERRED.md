@@ -1330,7 +1330,9 @@ pyinstaller --clean --noconfirm thames-windows.spec
 
 ---
 
-### Solid→aqueous IC transfer: derive oxidation state per solid instead of a fixed element→ion table (needed soon)
+### Solid→aqueous IC transfer: derive oxidation state per solid instead of a fixed element→ion table (needed soon) — RESOLVED BY DESIGN 2026-12-28 (backend 6.0.9)
+
+**Resolved.** The element-to-ion table no longer exists. GEMS takes the elements and charge from the solid's own formula, so its oxidation state is kept. Not yet tested with a sulfide or an Fe(II) solid; do that before relying on it. Original entry below.
 
 **Identified:** 2026-09-20 (Session 70, water-balance fix in `commitSolidICTransfer`). Jeff: "will definitely be needed in the near future."
 
@@ -2599,7 +2601,9 @@ So THAMES leaves ragged, fragmented remnant grains where real grains dissolve as
 
 ---
 
-### Kinetic precipitation is capped by a single stand-in ion, not the element's total in solution
+### Kinetic precipitation is capped by a single stand-in ion, not the element's total in solution — FIXED 2026-12-28 (backend 6.0.9)
+
+**Fixed.** The table of stand-in ions and `commitSolidICTransfer` are gone. The kinetics sets only the limits on each solid, and GEMS moves the elements. `ChemicalSystem::solveWithEquilibriumStops` solves with the full kinetic amounts and, if a phase passed equilibrium, solves again and lets GEMS choose that phase's amount. If GEMS chooses an amount outside the range allowed by the kinetics, the phase is held at the nearer end. Limestone paste, 28 d: 431-491 cycles for calcite rates from 0.5 to 5 times the default, no GEMS failures, and all agree with calcite set to Thermodynamic. Original entry below.
 
 **Kind:** Latent bug class (mass-balance bookkeeping; a blocker for kinetic Al-, Si- or Fe-bearing products such as JMAK-CSHQ).
 
@@ -2617,7 +2621,9 @@ The timestep limit makes it worse. `computeKineticsBasedMaxTimestep` uses the un
 
 ---
 
-### Kinetic dissolution overshoots a small aqueous pool: sawtooth in AFm and AFt
+### Kinetic dissolution overshoots a small aqueous pool: sawtooth in AFm and AFt — FIXED 2026-12-28 (backend 6.0.9)
+
+**Fixed** by the same change as the entry above. One artifact remains: a phase that starts a step exactly at equilibrium has a zero rate, so its saturation index can drift within that step (calcite once fell to 0.04). The amounts of solids are not affected. Original entry below.
 
 **Kind:** Latent bug class (explicit stepping of a stiff solid-solution coupling).
 
@@ -2987,7 +2993,7 @@ The solids differed little in this short time: with 0.1 M Na2SO4 leaching, ettr-
 
 **Proposed fix.** Let these phases dissolve but never grow: a rate of zero when the saturation index is 1 or more. Check silica fume at the same time, because it uses the same model. Fly ash results will change slightly. Best done together with the Pozzolanic rate law entry above ("Pozzolanic glass rate law: user constants barely matter").
 
-**Related.** In 6.0.8 the impurities in `impurity_data` are also taken up when a phase grows, in the same proportion as they are released, and the MgO comes out of periclase. That is a separate fault: `impurity_data` describes the original powder only (Jeff, 2026-12-28).
+**Related.** Until 6.0.8 the impurities in `impurity_data` were also taken up when a phase grew, and the MgO came out of periclase. Fixed in 6.0.9: `impurity_data` describes the original powder only (Jeff, 2026-12-28).
 
 ---
 
@@ -3012,3 +3018,21 @@ The solids differed little in this short time: with 0.1 M Na2SO4 leaching, ettr-
 - For any phase that uses `Rd`: how to take the element out of the solution consistently with the GEMS solve, and how to give it back when the phase dissolves.
 
 **Until the backend reads `Rd`.** Do not offer `Rd` fields in the two dialogs without saying that they have no effect.
+
+---
+
+### JMAK nucleation: the uptake cap, not the nucleation rate, sets how much forms
+
+**Kind.** Latent bug class, for the CNT/JMAK work. No production phase nucleates yet. Found 2026-12-28 (backend 6.0.9 in development).
+
+- **Requests are far too large.** In a 100^3 paste with nucleating portlandite, JMAK asks for about 2 x 10^9 voxels per step. The cap `MAX_KINETIC_UPTAKE` (0.5, chosen by judgment) then decides the amount: portlandite at 4 h is 1.02, 1.22 and 1.48 vol% for 0.25, 0.5 and 0.9.
+- **Carbonation test crawls.** Portlandite now converts to calcite by about 0.03 h (before 6.0.9 it stalled at 7 calcite voxels), and then the time step stays tiny.
+- **Classical nucleation:** voxels cut by the cap are not carried over to later steps. JMAK does try again.
+
+---
+
+### MgO released by clinker becomes periclase when periclase is kinetic
+
+**Kind.** Latent bug class. Found 2026-12-28.
+
+Clinker MgO is released into the Periclase component (`impurityDCID_[2]` in `KineticController.cc`). If periclase has a kinetic model, the released MgO stays there as solid periclase: in cement 168 paste it grew from 1.41 to 1.66 vol% in 28 d. **Proposed fix.** Release the MgO to the solution.
