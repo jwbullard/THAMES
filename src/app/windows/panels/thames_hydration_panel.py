@@ -1351,12 +1351,10 @@ class THAMESHydrationPanel(Gtk.Box):
 
         current_affinity = None
         current_psd = None
-        current_rd = None
 
         if product_config:
             current_affinity = product_config.get('affinity')
             current_psd = product_config.get('poresize_distribution')
-            current_rd = product_config.get('rd_values')
 
         # Get available phases for affinity targets
         available_phases = self._get_available_phases()
@@ -1367,7 +1365,6 @@ class THAMESHydrationPanel(Gtk.Box):
             current_kinetics=current_kinetics,
             current_affinity=current_affinity,
             current_psd=current_psd,
-            current_rd=current_rd,
             available_phases=available_phases,
             has_csh_data=has_csh,
             initial_tab="kinetics"  # Default to kinetics tab
@@ -1394,8 +1391,7 @@ class THAMESHydrationPanel(Gtk.Box):
                 csh_data = dialog.get_csh_data()
                 self.product_selector.set_csh_parameters(
                     gems_name,
-                    csh_data.get('poresize_distribution'),
-                    csh_data.get('rd_values')
+                    csh_data.get('poresize_distribution')
                 )
                 self._log_message(f"Updated C-S-H parameters for {gems_name}")
 
@@ -1464,20 +1460,17 @@ class THAMESHydrationPanel(Gtk.Box):
         # Get current CSH data
         config = self.product_selector.get_product_configuration(gems_name)
         current_psd = config.get('poresize_distribution') if config else None
-        current_rd = config.get('rd_values') if config else None
 
         dialog = CSHConfigDialog(
             self.main_window,
             gems_name,
-            current_psd=current_psd,
-            current_rd=current_rd
+            current_psd=current_psd
         )
 
         response = dialog.run()
         if response == Gtk.ResponseType.OK:
             new_psd = dialog.get_poresize_distribution()
-            new_rd = dialog.get_rd_values()
-            self.product_selector.set_csh_parameters(gems_name, new_psd, new_rd)
+            self.product_selector.set_csh_parameters(gems_name, new_psd)
             self._log_message(f"Updated C-S-H parameters for {gems_name}")
 
         dialog.destroy()

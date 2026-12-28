@@ -600,9 +600,14 @@ class HydrationInputService:
                 if 'poresize_distribution' in product_config:
                     phase['poresize_distribution'] = product_config['poresize_distribution']
 
-                # Apply Rd values
-                if 'rd_values' in product_config:
-                    phase['Rd'] = product_config['rd_values']
+                # Apply Rd values. Old operations have K and Na values for C-S-H,
+                # whose uptake is now set by its KSiOH and NaSiOH end members.
+                rd_values = product_config.get('rd_values') or []
+                if gems_name == 'CSHQ':
+                    rd_values = [r for r in rd_values
+                                 if r.get('Rdelement') not in ('K', 'Na')]
+                if rd_values:
+                    phase['Rd'] = rd_values
 
     def _build_ui_context(self, operation_name: str) -> Dict[str, Any]:
         """

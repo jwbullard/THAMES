@@ -97,11 +97,6 @@ CSHQ_PORESIZE_DISTRIBUTION: List[Dict[str, float]] = [
     {"diameter": 99.0, "volumefraction": 0.0189581029096103},
 ]
 
-# C-S-H Rd (distribution coefficient) values for alkali uptake
-CSHQ_RD_VALUES: List[Dict[str, Any]] = [
-    {"Rdelement": "K", "Rdvalue": 0.42},
-    {"Rdelement": "Na", "Rdvalue": 0.42},
-]
 
 
 # =============================================================================
@@ -139,7 +134,7 @@ class HydrationProductData:
         suggested_for: List of cement types where this product is commonly expected
         default_affinity: Default interface affinity entries (contact angles)
         poresize_distribution: Optional PSD for gel phases
-        rd_values: Optional Rd values for alkali distribution
+        rd_values: Optional partition coefficients (Rd) for impurity uptake
     """
     gems_name: str
     display_name: str
@@ -170,7 +165,6 @@ SUGGESTED_PRODUCTS: Dict[str, HydrationProductData] = {
             {"affinityphase": "Portlandite", "contactanglevalue": 0},
         ],
         poresize_distribution=CSHQ_PORESIZE_DISTRIBUTION,
-        rd_values=CSHQ_RD_VALUES,
     ),
 
     # ----- Portlandite -----
@@ -1291,15 +1285,6 @@ class HydrationProductsService:
             List of {diameter, volumefraction} entries
         """
         return list(CSHQ_PORESIZE_DISTRIBUTION)
-
-    def get_cshq_rd_values(self) -> List[Dict[str, Any]]:
-        """
-        Get the default Rd (distribution coefficient) values for C-S-H.
-
-        Returns:
-            List of {Rdelement, Rdvalue} entries
-        """
-        return list(CSHQ_RD_VALUES)
 
     def get_products_by_category(self) -> Dict[ProductCategory, List[str]]:
         """

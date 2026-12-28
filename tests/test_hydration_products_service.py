@@ -20,7 +20,6 @@ from app.services.hydration_products_service import (
     SUGGESTED_PRODUCTS,
     ADDITIONAL_PRODUCTS,
     CSHQ_PORESIZE_DISTRIBUTION,
-    CSHQ_RD_VALUES,
     DEFAULT_CONTACT_ANGLE,
     get_hydration_products_service,
 )
@@ -95,7 +94,8 @@ class TestHydrationProductsService:
         assert data.category == ProductCategory.CALCIUM_SILICATE_HYDRATE
         assert len(data.default_affinity) > 0
         assert data.poresize_distribution is not None
-        assert data.rd_values is not None
+        # Alkali uptake is set by the KSiOH and NaSiOH end members in GEMS
+        assert data.rd_values is None
 
     def test_get_product_data_portlandite(self, service):
         """Test getting Portlandite product data."""
@@ -181,22 +181,6 @@ class TestHydrationProductsService:
         # Check values sum close to 1
         total = sum(entry["volumefraction"] for entry in psd)
         assert abs(total - 1.0) < 0.01
-
-    def test_get_cshq_rd_values(self, service):
-        """Test getting CSHQ Rd values."""
-        rd = service.get_cshq_rd_values()
-
-        assert len(rd) == 2
-
-        # Check K
-        k_rd = next((r for r in rd if r["Rdelement"] == "K"), None)
-        assert k_rd is not None
-        assert abs(k_rd["Rdvalue"] - 0.42) < 0.01
-
-        # Check Na
-        na_rd = next((r for r in rd if r["Rdelement"] == "Na"), None)
-        assert na_rd is not None
-        assert abs(na_rd["Rdvalue"] - 0.42) < 0.01
 
     def test_has_special_csh_data(self, service):
         """Test checking for special C-S-H data."""
@@ -325,13 +309,6 @@ class TestHydrationProductsData:
             assert "volumefraction" in entry, f"PSD entry {i}: missing volumefraction"
             assert entry["diameter"] > 0, f"PSD entry {i}: diameter must be positive"
             assert entry["volumefraction"] >= 0, f"PSD entry {i}: volumefraction must be non-negative"
-
-    def test_rd_entries_have_required_fields(self):
-        """Test that Rd entries have required fields."""
-        for i, entry in enumerate(CSHQ_RD_VALUES):
-            assert "Rdelement" in entry, f"Rd entry {i}: missing Rdelement"
-            assert "Rdvalue" in entry, f"Rd entry {i}: missing Rdvalue"
-            assert entry["Rdvalue"] >= 0, f"Rd entry {i}: Rdvalue must be non-negative"
 
 
 # =============================================================================

@@ -25,7 +25,6 @@ from app.services.hydration_products_service import (
     SUGGESTED_PRODUCTS,
     ADDITIONAL_PRODUCTS,
     CSHQ_PORESIZE_DISTRIBUTION,
-    CSHQ_RD_VALUES,
     DEFAULT_CONTACT_ANGLE,
     get_hydration_products_service,
 )
@@ -92,7 +91,7 @@ class TestHydrationProductSelectorLogic:
         assert config['gems_name'] == "CSHQ"
         assert len(config['affinity']) > 0
         assert 'poresize_distribution' in config
-        assert 'rd_values' in config
+        assert 'rd_values' not in config
 
     def test_category_grouping(self, service):
         """Test that products are correctly grouped by category."""
@@ -244,30 +243,6 @@ class TestCSHConfigLogic:
         # Add new entry
         psd.append({'diameter': 100.0, 'volumefraction': 0.01})
         assert len(psd) == original_count + 1
-
-    def test_rd_default_values(self):
-        """Test default Rd values."""
-        assert len(CSHQ_RD_VALUES) == 2
-
-        # Check K value
-        k_rd = next(r for r in CSHQ_RD_VALUES if r['Rdelement'] == 'K')
-        assert abs(k_rd['Rdvalue'] - 0.42) < 0.01
-
-        # Check Na value
-        na_rd = next(r for r in CSHQ_RD_VALUES if r['Rdelement'] == 'Na')
-        assert abs(na_rd['Rdvalue'] - 0.42) < 0.01
-
-    def test_rd_modification(self):
-        """Test modifying Rd values."""
-        rd_data = [dict(r) for r in CSHQ_RD_VALUES]
-
-        # Modify K value
-        for entry in rd_data:
-            if entry['Rdelement'] == 'K':
-                entry['Rdvalue'] = 0.50
-
-        k_rd = next(r for r in rd_data if r['Rdelement'] == 'K')
-        assert abs(k_rd['Rdvalue'] - 0.50) < 0.01
 
     def test_psd_csv_format(self):
         """Test that PSD data can be formatted for CSV export."""

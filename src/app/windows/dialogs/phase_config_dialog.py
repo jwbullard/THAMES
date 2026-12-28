@@ -5,7 +5,7 @@ Phase Configuration Dialog
 Combined tabbed dialog for configuring all aspects of a phase:
 - Kinetics (kinetic model parameters)
 - Affinity (contact angles for nucleation)
-- C-S-H (poresize distribution and Rd values, for C-S-H phases only)
+- C-S-H (poresize distribution, for C-S-H phases only)
 
 This provides a unified interface for phase configuration, accessible via
 double-click on any phase in the hydration product selector.
@@ -22,7 +22,6 @@ from app.services.hydration_products_service import (
     get_hydration_products_service,
     DEFAULT_CONTACT_ANGLE,
     CSHQ_PORESIZE_DISTRIBUTION,
-    CSHQ_RD_VALUES,
 )
 from app.models.kinetic_parameters import (
     ParrotKillohKinetics,
@@ -38,7 +37,7 @@ class PhaseConfigurationDialog(Gtk.Dialog):
     Provides tabs for:
     - Kinetics: Edit kinetic model and parameters
     - Affinity: Edit contact angles with substrate phases
-    - C-S-H: Edit poresize distribution and Rd values (C-S-H phases only)
+    - C-S-H: Edit poresize distribution (C-S-H phases only)
     """
 
     KINETIC_TYPES = [
@@ -55,7 +54,6 @@ class PhaseConfigurationDialog(Gtk.Dialog):
         current_kinetics: Optional[Dict[str, Any]] = None,
         current_affinity: Optional[List[Dict[str, Any]]] = None,
         current_psd: Optional[List[Dict[str, float]]] = None,
-        current_rd: Optional[List[Dict[str, Any]]] = None,
         available_phases: Optional[List[str]] = None,
         has_csh_data: bool = False,
         initial_tab: str = "kinetics"
@@ -69,7 +67,6 @@ class PhaseConfigurationDialog(Gtk.Dialog):
             current_kinetics: Current kinetic parameters (or None for defaults)
             current_affinity: Current affinity configuration
             current_psd: Current C-S-H poresize distribution
-            current_rd: Current C-S-H Rd values
             available_phases: List of available substrate phases for affinity
             has_csh_data: Whether this phase has C-S-H special data
             initial_tab: Which tab to show initially ("kinetics", "affinity", "csh")
@@ -90,14 +87,12 @@ class PhaseConfigurationDialog(Gtk.Dialog):
         self.current_kinetics = current_kinetics
         self.current_affinity = current_affinity or []
         self.current_psd = current_psd
-        self.current_rd = current_rd
         self.available_phases = available_phases or self._get_default_phases()
 
         # Widgets storage
         self.kinetic_widgets: Dict[str, Gtk.SpinButton] = {}
         self.affinity_widgets: Dict[str, Gtk.SpinButton] = {}
         self.psd_widgets: List[Dict[str, Gtk.SpinButton]] = []
-        self.rd_widgets: Dict[str, Gtk.SpinButton] = {}
         self.current_kinetic_type: Optional[str] = None
 
         self.add_button("Cancel", Gtk.ResponseType.CANCEL)
@@ -575,43 +570,6 @@ class PhaseConfigurationDialog(Gtk.Dialog):
         psd_note.get_style_context().add_class("dim-label")
         box.pack_start(psd_note, False, False, 10)
 
-        # Separator
-        box.pack_start(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL), False, False, 5)
-
-        # Rd values section
-        rd_label = Gtk.Label()
-        rd_label.set_markup("<b>Rd Values (Alkali Distribution)</b>")
-        rd_label.set_halign(Gtk.Align.START)
-        box.pack_start(rd_label, False, False, 0)
-
-        rd_grid = Gtk.Grid()
-        rd_grid.set_row_spacing(5)
-        rd_grid.set_column_spacing(10)
-
-        # Use current values or defaults
-        rd_data = self.current_rd or CSHQ_RD_VALUES
-
-        row = 0
-        for entry in rd_data:
-            # Handle both key formats: 'Rdelement'/'Rdvalue' (THAMES) or 'element'/'Rd'
-            element = entry.get('Rdelement', entry.get('element', ''))
-            rd_value = entry.get('Rdvalue', entry.get('Rd', 0.42))
-
-            label = Gtk.Label(f"{element} Rd:")
-            label.set_halign(Gtk.Align.END)
-            rd_grid.attach(label, 0, row, 1, 1)
-
-            spin = Gtk.SpinButton.new_with_range(0, 10, 0.01)
-            spin.set_value(rd_value)
-            spin.set_digits(3)
-            spin.set_width_chars(8)
-            rd_grid.attach(spin, 1, row, 1, 1)
-
-            self.rd_widgets[element] = spin
-            row += 1
-
-        box.pack_start(rd_grid, False, False, 0)
-
         return box
 
     def get_csh_data(self) -> Dict[str, Any]:
@@ -619,15 +577,6 @@ class PhaseConfigurationDialog(Gtk.Dialog):
         # PSD not implemented yet, return current
         psd = self.current_psd or CSHQ_PORESIZE_DISTRIBUTION
 
-        # Get Rd values from widgets (use THAMES format keys)
-        rd = []
-        for element, spin in self.rd_widgets.items():
-            rd.append({
-                'Rdelement': element,
-                'Rdvalue': spin.get_value()
-            })
-
         return {
-            'poresize_distribution': psd,
-            'rd_values': rd
+            'poresize_distribution': psd
         }

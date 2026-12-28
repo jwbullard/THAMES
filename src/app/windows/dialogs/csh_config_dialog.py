@@ -2,25 +2,19 @@
 """
 C-S-H Configuration Dialog
 
-Dialog for configuring special C-S-H (calcium silicate hydrate) parameters:
-- Poresize distribution (gel porosity model)
-- Rd values (alkali distribution coefficients for K and Na)
-
-These parameters are specific to C-S-H phases like CSHQ and control
-how the gel pore structure and alkali uptake are modeled.
+Dialog for configuring the poresize distribution (gel porosity model) of C-S-H
+(calcium silicate hydrate) phases like CSHQ.
 """
 
 import gi
 gi.require_version('Gtk', '3.0')
 from gi.repository import Gtk, GObject, Pango
 import logging
-from typing import List, Dict, Any, Optional
-import json
+from typing import List, Dict, Optional
 
 from app.services.hydration_products_service import (
     get_hydration_products_service,
     CSHQ_PORESIZE_DISTRIBUTION,
-    CSHQ_RD_VALUES,
 )
 
 
@@ -30,12 +24,10 @@ class CSHConfigDialog(Gtk.Dialog):
 
     Allows users to view and edit:
     - Poresize distribution (diameter vs volume fraction)
-    - Rd values (alkali distribution coefficients)
     """
 
     def __init__(self, parent: Gtk.Window, gems_name: str,
-                 current_psd: Optional[List[Dict[str, float]]] = None,
-                 current_rd: Optional[List[Dict[str, Any]]] = None):
+                 current_psd: Optional[List[Dict[str, float]]] = None):
         """
         Initialize the C-S-H configuration dialog.
 
@@ -43,7 +35,6 @@ class CSHConfigDialog(Gtk.Dialog):
             parent: Parent window
             gems_name: GEMS name of the C-S-H phase
             current_psd: Current poresize distribution data
-            current_rd: Current Rd values
         """
         super().__init__(
             title=f"C-S-H Configuration - {gems_name}",
@@ -60,11 +51,6 @@ class CSHConfigDialog(Gtk.Dialog):
             self.psd_data = [dict(p) for p in current_psd]
         else:
             self.psd_data = list(CSHQ_PORESIZE_DISTRIBUTION)
-
-        if current_rd:
-            self.rd_data = [dict(r) for r in current_rd]
-        else:
-            self.rd_data = list(CSHQ_RD_VALUES)
 
         self.add_button("Cancel", Gtk.ResponseType.CANCEL)
         self.add_button("Apply", Gtk.ResponseType.OK)
@@ -91,21 +77,10 @@ class CSHConfigDialog(Gtk.Dialog):
         header_label.set_halign(Gtk.Align.START)
         content.pack_start(header_label, False, False, 0)
 
-        # Use a notebook for tabs
-        notebook = Gtk.Notebook()
-
-        # Tab 1: Poresize Distribution
-        psd_page = self._build_psd_page()
-        notebook.append_page(psd_page, Gtk.Label(label="Poresize Distribution"))
-
-        # Tab 2: Rd Values
-        rd_page = self._build_rd_page()
-        notebook.append_page(rd_page, Gtk.Label(label="Rd Values (Alkali Uptake)"))
-
-        content.pack_start(notebook, True, True, 0)
+        content.pack_start(self._build_psd_page(), True, True, 0)
 
     def _build_psd_page(self) -> Gtk.Box:
-        """Build the poresize distribution tab."""
+        """Build the poresize distribution page."""
         page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         page.set_margin_top(10)
         page.set_margin_bottom(10)
@@ -390,121 +365,6 @@ class CSHConfigDialog(Gtk.Dialog):
             self._populate_psd_store()
             self.logger.info("Reset PSD to defaults")
 
-    def _build_rd_page(self) -> Gtk.Box:
-        """Build the Rd values tab."""
-        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-        page.set_margin_top(10)
-        page.set_margin_bottom(10)
-        page.set_margin_start(10)
-        page.set_margin_end(10)
-
-        # Explanation
-        explanation = Gtk.Label()
-        explanation.set_markup(
-            "<small>Rd (distribution coefficient) values control how alkalis (K, Na) "
-            "are partitioned between C-S-H and the pore solution.\n"
-            "Higher Rd values mean more alkali is bound in C-S-H.\n"
-            "Typical values for C-S-H are around 0.4-0.5 for both K and Na.</small>"
-        )
-        explanation.set_halign(Gtk.Align.START)
-        explanation.set_line_wrap(True)
-        page.pack_start(explanation, False, False, 0)
-
-        # Rd value editors
-        rd_frame = Gtk.Frame(label=" Alkali Distribution Coefficients ")
-        rd_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-        rd_box.set_margin_top(15)
-        rd_box.set_margin_bottom(15)
-        rd_box.set_margin_start(15)
-        rd_box.set_margin_end(15)
-
-        # Find K and Na values
-        k_value = 0.42
-        na_value = 0.42
-        for entry in self.rd_data:
-            if entry['Rdelement'] == 'K':
-                k_value = entry['Rdvalue']
-            elif entry['Rdelement'] == 'Na':
-                na_value = entry['Rdvalue']
-
-        # K entry
-        k_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-        k_label = Gtk.Label(label="Rd (Potassium, K):")
-        k_label.set_halign(Gtk.Align.START)
-        k_label.set_width_chars(20)
-
-        self.k_spin = Gtk.SpinButton()
-        self.k_spin.set_adjustment(
-            Gtk.Adjustment(value=k_value, lower=0.0, upper=2.0,
-                          step_increment=0.01, page_increment=0.1)
-        )
-        self.k_spin.set_digits(3)
-        self.k_spin.connect('value-changed', self._on_rd_changed)
-
-        k_box.pack_start(k_label, False, False, 0)
-        k_box.pack_start(self.k_spin, False, False, 0)
-        rd_box.pack_start(k_box, False, False, 0)
-
-        # Na entry
-        na_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-        na_label = Gtk.Label(label="Rd (Sodium, Na):")
-        na_label.set_halign(Gtk.Align.START)
-        na_label.set_width_chars(20)
-
-        self.na_spin = Gtk.SpinButton()
-        self.na_spin.set_adjustment(
-            Gtk.Adjustment(value=na_value, lower=0.0, upper=2.0,
-                          step_increment=0.01, page_increment=0.1)
-        )
-        self.na_spin.set_digits(3)
-        self.na_spin.connect('value-changed', self._on_rd_changed)
-
-        na_box.pack_start(na_label, False, False, 0)
-        na_box.pack_start(self.na_spin, False, False, 0)
-        rd_box.pack_start(na_box, False, False, 0)
-
-        rd_frame.add(rd_box)
-        page.pack_start(rd_frame, False, False, 0)
-
-        # Reset button
-        reset_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
-        reset_box.pack_start(Gtk.Label(), True, True, 0)  # Spacer
-
-        reset_btn = Gtk.Button(label="Reset to Defaults")
-        reset_btn.connect('clicked', self._on_rd_reset_clicked)
-        reset_box.pack_start(reset_btn, False, False, 0)
-
-        page.pack_start(reset_box, False, False, 0)
-
-        # Info about typical values
-        info_label = Gtk.Label()
-        info_label.set_markup(
-            "<small><i>Default values (Rd = 0.42) are based on experimental data "
-            "for portland cement hydration.</i></small>"
-        )
-        info_label.set_halign(Gtk.Align.START)
-        page.pack_start(info_label, False, False, 0)
-
-        return page
-
-    def _on_rd_changed(self, spin):
-        """Handle Rd value change."""
-        # Update internal data
-        k_value = self.k_spin.get_value()
-        na_value = self.na_spin.get_value()
-
-        self.rd_data = [
-            {'Rdelement': 'K', 'Rdvalue': k_value},
-            {'Rdelement': 'Na', 'Rdvalue': na_value}
-        ]
-
-    def _on_rd_reset_clicked(self, button):
-        """Reset Rd values to defaults."""
-        self.k_spin.set_value(0.42)
-        self.na_spin.set_value(0.42)
-        self.rd_data = list(CSHQ_RD_VALUES)
-        self.logger.info("Reset Rd values to defaults")
-
     def _show_error(self, message: str):
         """Show error dialog."""
         dialog = Gtk.MessageDialog(
@@ -525,12 +385,3 @@ class CSHConfigDialog(Gtk.Dialog):
             List of dicts with 'diameter' and 'volumefraction'
         """
         return self.psd_data
-
-    def get_rd_values(self) -> List[Dict[str, Any]]:
-        """
-        Get the configured Rd values.
-
-        Returns:
-            List of dicts with 'Rdelement' and 'Rdvalue'
-        """
-        return self.rd_data

@@ -31,7 +31,6 @@ from app.services.hydration_products_service import (
     HydrationProductsService,
     get_hydration_products_service,
     CSHQ_PORESIZE_DISTRIBUTION,
-    CSHQ_RD_VALUES,
 )
 from app.services.phase_id_mapping_service import (
     PhaseIdMappingService,
@@ -424,7 +423,8 @@ class TestProductConfigurationIntegration:
                 )
             ]
 
-            # Configure CSHQ with custom PSD and Rd
+            # Configure CSHQ with a custom PSD, and with the K and Na Rd values
+            # that old operations contain
             config = HydrationInputConfig(
                 hydration_products=["CSHQ"],
                 product_configurations={
@@ -432,7 +432,11 @@ class TestProductConfigurationIntegration:
                         "gems_name": "CSHQ",
                         "affinity": [{"affinityphase": "Alite", "contactanglevalue": 25}],
                         "poresize_distribution": CSHQ_PORESIZE_DISTRIBUTION[:5],  # First 5 entries
-                        "rd_values": CSHQ_RD_VALUES,
+                        "rd_values": [
+                            {"Rdelement": "K", "Rdvalue": 0.42},
+                            {"Rdelement": "Na", "Rdvalue": 0.42},
+                            {"Rdelement": "Al", "Rdvalue": 0.1},
+                        ],
                     }
                 }
             )
@@ -461,9 +465,37 @@ class TestProductConfigurationIntegration:
             if "poresize_distribution" in cshq_phase:
                 assert len(cshq_phase["poresize_distribution"]) == 5
 
-            # Check Rd was applied
-            if "Rd" in cshq_phase:
-                assert len(cshq_phase["Rd"]) == 2
+            # K and Na are dropped for C-S-H; any other element is kept
+            assert cshq_phase["Rd"] == [{"Rdelement": "Al", "Rdvalue": 0.1}]
+
+
+class TestRdValues:
+    """Tests for the partition coefficients (Rd) written to simparams.json."""
+
+    RD = [
+        {"Rdelement": "K", "Rdvalue": 0.42},
+        {"Rdelement": "Na", "Rdvalue": 0.42},
+        {"Rdelement": "Al", "Rdvalue": 0.1},
+    ]
+
+    def _apply(self, phase_name, rd_values):
+        """Return the phase entry after the product settings are applied."""
+        service = HydrationInputService.__new__(HydrationInputService)
+        service._thamesname_to_gems = lambda name: name
+        simparams = {"microstructure": {"phases": [{"thamesname": phase_name}]}}
+        config = HydrationInputConfig(
+            product_configurations={phase_name: {"rd_values": rd_values}})
+        service._apply_product_configurations(simparams, config)
+        return simparams["microstructure"]["phases"][0]
+
+    def test_csh_drops_alkalis_from_old_operations(self):
+        assert self._apply("CSHQ", self.RD)["Rd"] == self.RD[2:]
+
+    def test_csh_with_only_alkalis_has_no_rd(self):
+        assert "Rd" not in self._apply("CSHQ", self.RD[:2])
+
+    def test_other_phases_keep_all_values(self):
+        assert self._apply("ettr", self.RD)["Rd"] == self.RD
 
 
 class TestHydrationConfigPersistence:

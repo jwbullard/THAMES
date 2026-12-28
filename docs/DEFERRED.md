@@ -2974,3 +2974,41 @@ The solids differed little in this short time: with 0.1 M Na2SO4 leaching, ettr-
 **Fix.** Make `balanceFixedReset` general and call it from the attack branch; drop the reset before the solve.
 
 **Also decide.** Kinetic reactions stop when the attack begins, by design, so a paste cannot hydrate during an attack.
+
+---
+
+### Quartz, mullite and fly ash glasses can grow from solution
+
+**Kind.** Latent bug class. Found 2026-12-28 (backend 6.0.8) while redesigning how kinetic phases exchange elements with the solution.
+
+**Symptom.** The Pozzolanic model lets a phase grow whenever its saturation index is above 1 (`PozzolanicModel.cc:349-388`). In a fly ash cement paste (cem151-fa-1, saturated, 25 C) the saturation index of quartz reached 4.07 at 0.22 h, and that of CA2S(am) reached 7.3 at 2.6 h. Both phases grew: quartz from 0.2472 to 0.2480 vol%, and CA2S(am) from 0.7416 to 0.7456 vol%.
+
+**Why it is wrong.** Quartz barely precipitates at room temperature, and a glass cannot form again from solution. The amounts are small here, but nothing limits them in pastes that stay supersaturated longer.
+
+**Proposed fix.** Let these phases dissolve but never grow: a rate of zero when the saturation index is 1 or more. Check silica fume at the same time, because it uses the same model. Fly ash results will change slightly. Best done together with the Pozzolanic rate law entry above ("Pozzolanic glass rate law: user constants barely matter").
+
+**Related.** In 6.0.8 the impurities in `impurity_data` are also taken up when a phase grows, in the same proportion as they are released, and the MgO comes out of periclase. That is a separate fault: `impurity_data` describes the original powder only (Jeff, 2026-12-28).
+
+---
+
+### Partition coefficients (Rd) are ignored by the backend
+
+**Kind.** Latent bug class, and a design decision. Found 2026-12-28 (backend 6.0.8).
+
+**Symptom.** The interface writes `Rd` partition coefficients to `simparams.json` (CSHQ: K 0.42, Na 0.42), and the C-S-H dialog (`csh_config_dialog.py`) and the phase dialog (`phase_config_dialog.py`) let the user edit them. The backend never reads them, so changing them has no effect and gives no warning.
+
+**Cause.** The code that reads and stores `Rd` is commented out (`ChemicalSystem.cc:1415-1429` and `:1957-1976`). Submodule commit `590df15` (2025-05-13) did this; its message does not mention it.
+
+**What happens instead.** C-S-H takes up alkalis through the KSiOH and NaSiOH end members of the CSHQ solid solution, which GEMS solves. No other phase takes up impurities by partitioning.
+
+**Rule to follow (Jeff, 2026-12-28).** Keep initial impurities and impurity uptake separate for every phase. `impurity_data` describes the original powder only. Uptake during growth is set by partition coefficients, and a phase without them takes up no impurities.
+
+**Decided (Jeff, 2026-12-28).**
+- Remove the K and Na `Rd` values from the CSHQ entry. They date from when the thermodynamic database had no alkali end members for C-S-H; KSiOH and NaSiOH now do this, and using both would count alkali uptake twice.
+- Keep `Rd` in the code. It could still be useful for other precipitating phases.
+
+**Still open.**
+- Whether to use `Rd` in CSHQ for aluminate uptake.
+- For any phase that uses `Rd`: how to take the element out of the solution consistently with the GEMS solve, and how to give it back when the phase dissolves.
+
+**Until the backend reads `Rd`.** Do not offer `Rd` fields in the two dialogs without saying that they have no effect.
