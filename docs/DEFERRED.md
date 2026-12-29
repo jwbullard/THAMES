@@ -2601,9 +2601,9 @@ So THAMES leaves ragged, fragmented remnant grains where real grains dissolve as
 
 ---
 
-### Kinetic precipitation is capped by a single stand-in ion, not the element's total in solution — FIXED 2026-12-28 (backend 6.0.9)
+### Kinetic precipitation is capped by a single stand-in ion, not the element's total in solution — FIXED 2026-12-28 (backend 6.0.9 and 6.0.10)
 
-**Fixed.** The table of stand-in ions and `commitSolidICTransfer` are gone. The kinetics sets only the limits on each solid, and GEMS moves the elements. `ChemicalSystem::solveWithEquilibriumStops` solves with the full kinetic amounts and, if a phase passed equilibrium, solves again and lets GEMS choose that phase's amount. If GEMS chooses an amount outside the range allowed by the kinetics, the phase is held at the nearer end. Limestone paste, 28 d: 431-491 cycles for calcite rates from 0.5 to 5 times the default, no GEMS failures, and all agree with calcite set to Thermodynamic. Original entry below.
+**Fixed.** The table of stand-in ions and `commitSolidICTransfer` are gone. The kinetics sets only the limits on each solid, and GEMS moves the elements. `ChemicalSystem::solveWithEquilibriumStops` solves with the full kinetic amounts and, if a phase passed equilibrium, solves again and lets GEMS choose that phase's amount. If GEMS chooses an amount outside the range allowed by the kinetics, the phase is held at the nearer end. Limestone paste, 28 d: 431-491 cycles for calcite rates from 0.5 to 5 times the default, no GEMS failures. The amounts at the ages compared agree with calcite set to Thermodynamic, but 6.0.9 still had a sawtooth between those ages (see the next entry). Original entry below.
 
 **Kind:** Latent bug class (mass-balance bookkeeping; a blocker for kinetic Al-, Si- or Fe-bearing products such as JMAK-CSHQ).
 
@@ -2621,9 +2621,17 @@ The timestep limit makes it worse. `computeKineticsBasedMaxTimestep` uses the un
 
 ---
 
-### Kinetic dissolution overshoots a small aqueous pool: sawtooth in AFm and AFt — FIXED 2026-12-28 (backend 6.0.9)
+### Kinetic dissolution overshoots a small aqueous pool: sawtooth in AFm and AFt — FIXED 2026-12-28 (backend 6.0.10)
 
-**Fixed** by the same change as the entry above. One artifact remains: a phase that starts a step exactly at equilibrium has a zero rate, so its saturation index can drift within that step (calcite once fell to 0.04). The amounts of solids are not affected. Original entry below.
+**Fixed** in two parts. Backend 6.0.9 stops a phase at equilibrium (entry above), which removed the overshoot but not the sawtooth. A phase that starts a step at equilibrium has a rate of zero, so calcite could not dissolve in that step while the aluminates used up the carbonate, and then dissolved too much in the next one. Monocarboaluminate went back and forth by up to 1.5 vol% per step.
+
+Backend 6.0.10 fixes this. If a phase starts a step with a saturation index within 0.01 of 1 (`AT_EQUILIBRIUM`), `solveWithEquilibriumStops` extends its range to the amount that the rate law gives for the saturation index after the first solve. Checked at every time step for 28 d: the sealed (w/c 0.32) and saturated limestone pastes follow the same pastes with calcite set to Thermodynamic. Other pastes (sealed, fly ash, cement 168, fixed Ca and OH) agree with 6.0.9 within round-off.
+
+- **Do not extend the range for every phase.** That always uses the faster of two rates. In the paste with fixed Ca and OH, sulfate then ran out at 6.6 h instead of 7.8 h.
+- **Compare step by step, not at a few ages.** The first check compared a few ages only and missed the sawtooth.
+- **Not covered:** the Pozzolanic rate law, which keeps the rate from the start of the step.
+
+Original entry below.
 
 **Kind:** Latent bug class (explicit stepping of a stiff solid-solution coupling).
 
@@ -3018,6 +3026,20 @@ The solids differed little in this short time: with 0.1 M Na2SO4 leaching, ettr-
 - For any phase that uses `Rd`: how to take the element out of the solution consistently with the GEMS solve, and how to give it back when the phase dissolves.
 
 **Until the backend reads `Rd`.** Do not offer `Rd` fields in the two dialogs without saying that they have no effect.
+
+---
+
+### Saturating Rate model runs 3600 times too slowly: seconds used as hours
+
+**Kind.** Latent bug class. Found 2026-12-28, present since the model was added (S52, `0754968`). No default phase uses this model.
+
+**The bug.** `rateConstant` is documented in mol/m2/s (`SaturatingRateParameters.h:14`, `docs/SATURATING_RATE.md:111`). `KineticController::parseSaturatingRateSubBlock` stores it unchanged, and `SaturatingRateModel::calculateKineticStep` multiplies the rate by the time step in hours. The Standard model converts its constant when it is read (`dissolutionRateConst *= S_PER_H`). `getGrowthVelocity`, used by JMAK, correctly treats the same constant as per second, so the two uses of it disagree.
+
+**Evidence.** With `rateConstant` 1e-6 mol/m2/s, calcite in a sealed limestone paste does not dissolve noticeably in 28 d. The Standard model at 2e-7 mol/m2/s dissolves over a third of it.
+
+**Results to check again after a fix.** Every run with this model: portlandite (S52), pure alite (S55-S57), and the comparison with Garrault and Nonat (S57). Their agreement with experiment was obtained with rates 3600 times lower than intended.
+
+**Fix.** Convert when the block is read, as for the Standard model, and divide by 3600 where JMAK needs m/s. Then repeat the runs above.
 
 ---
 
