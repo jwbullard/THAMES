@@ -570,6 +570,15 @@ Full narrative: `docs/session96_summary.md`. Branch `fix/material-save-atomic` (
 - **Loop style:** range-based when visiting a whole container; index loops when the position matters; iterators only for `find()`/erasing.
 - **Next:** Jeff's test list in the summary; then `checkICMoles` double top-up and the rest of the DEFERRED order. Rebuild both binaries on Windows. App version is bumped when alpha-5 is built.
 
+### Session 97 (Dec 27-30, 2026): backend 6.0.7–6.0.11; branch merged into `main`
+
+Full narrative: `docs/session97_summary.md`. Submodule `b1b9df2`; `fix/material-save-atomic` merged into `main`.
+
+- **6.0.7:** fixed concentrations work in cement paste. **6.0.8:** scarce elements topped up once, as neutral oxides. **6.0.9 / 6.0.10:** kinetic phases stop at equilibrium, and phases that start a step at equilibrium can still react (Jeff's 28 d limestone UI run passed).
+- **6.0.11, units:** Saturating Rate ran 3600× too slowly (S52–S96); the shell factor and JMAK growth had unit errors too. No default phase uses them and the UI does not offer them. **S57's "alite rate validated" is wrong:** C-S-H equilibrium sets dissolved Si.
+- **UI:** Load from previous shows creation dates, newest first; mix names keep periods.
+- **Next:** (1) shell formula with the full rate law (it slows alite too much); (2) the alpha.5 must-fix UI items, scope decisions, tests and builds.
+
 ---
 
 ## PRIORITY TASKS
