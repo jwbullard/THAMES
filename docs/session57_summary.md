@@ -1,5 +1,7 @@
 # Session 57 Summary — 2026-08-06
 
+> **Correction, 2026-12-30.** The conclusion below that the Garrault comparison validates the alite dissolution rate is wrong. The Saturating Rate model ran 3600 times too slowly (seconds used as hours), and dissolved Si at 22 mM Ca is the same at the correct rate, because C-S-H equilibrium sets it. The "too slow" alite paste was largely this error, and the 40 % shell slowdown is not valid either (concentration units). Fixed in backend 6.0.11; see `docs/DEFERRED.md`.
+
 Continuation of the ln K audit / DCH correction thread from Session 56, plus deep validation work against Garrault-Nonat 2001 that established THAMES's semi-quantitative credibility for pure C3S hydration.
 
 ## Session-56 sanity JMAK-Portlandite result

@@ -102,6 +102,12 @@ no-shell rate `r_bulk = k · (1 − C_bulk/C_eq)`:
     factor  =  r_shell / r_bulk  =  1 / (1 + Da)
     Da      =  k · δ / (D_eff · C_eq)
 
+`Da` is the Damköhler number: the surface reaction rate divided by the
+rate of diffusion through the shell. It has no units when `k` is in
+mol/m²/s, `δ` in m, `D_eff` in m²/s and `C_eq` in mol/m³. Before backend
+6.0.11 the models passed `C_eq` in mol/kg of water, which made `Da` 1000
+times too large.
+
 `shellCorrectionFactor` sums that per-bin, weighted by `siteFraction`
 in each bin of the K-bin δ histogram. For the linear rate this is
 EXACT. For nonlinear f (Standard's `(1 − Ω^p)^q`, SR's saturating

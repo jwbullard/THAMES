@@ -1141,7 +1141,7 @@ The preceding kinetic-step log shows `Ferrite SI = 6.25e-31` — Ferrite is esse
 
 **Identified:** 2026-09-12 (Session 65, arising from the transport-kinetics discussion).
 
-**Motivation.** The shell-diffusion / transport-correction framework landed in S55 and was empirically shown to throttle at 40% relative reduction at 24 h in a pure-alite paste (S57, post-S56 K correction). The analytical critical shell thickness δ_critical ≈ 200 μm for Alite in a Portland paste with C_bulk[Ca²⁺] ≈ 20 mM predicts that throttling should grow steadily as shells thicken through hydration. But we have never actually watched that emergent behavior develop end-to-end in a long-duration run on a realistic microstructure. Doing so is the natural next validation experiment for the transport thread — and it is the empirical evidence needed to say "diffusion control emerges naturally at [some age] for [these conditions]" instead of the current handwave.
+**Motivation.** The shell-diffusion / transport-correction framework landed in S55 and was empirically shown to throttle at 40% relative reduction at 24 h in a pure-alite paste (S57, post-S56 K correction; not valid, because of the unit errors fixed in backend 6.0.11). The analytical critical shell thickness δ_critical ≈ 200 μm for Alite in a Portland paste with C_bulk[Ca²⁺] ≈ 20 mM predicts that throttling should grow steadily as shells thicken through hydration. But we have never actually watched that emergent behavior develop end-to-end in a long-duration run on a realistic microstructure. Doing so is the natural next validation experiment for the transport thread — and it is the empirical evidence needed to say "diffusion control emerges naturally at [some age] for [these conditions]" instead of the current handwave.
 
 **Setup sketch (needs refinement when picked up).**
 - Base microstructure: a realistic Portland cement mix at typical w/c ~ 0.4, generated at whatever resolution keeps single-voxel shells from dominating the early-age result — likely 100³ or higher.
@@ -1159,7 +1159,8 @@ The preceding kinetic-step log shows `Ferrite SI = 6.25e-31` — Ferrite is esse
 - If shell throttling collapses dt or breaks convergence: uncovers a numerical-stability class of issues that would bite any production use.
 
 **Refinements that may be worth landing first** (from the transport-kinetics memory):
-- Wire `TransportCorrection.cc::solveSurfaceConcentration` (the true-SR nonlinear Brent solver) into the SR call site, replacing the linear-rate closed-form `shellCorrectionFactor` for SR phases. Would tighten the throttle in the near-equilibrium regime.
+- Wire `TransportCorrection.cc::solveSurfaceConcentration` (the true-SR nonlinear Brent solver) into the SR call site, replacing the linear-rate closed-form `shellCorrectionFactor` for SR phases. Would tighten the throttle in the near-equilibrium regime. **Needed before the shell is used with alite (2026-12-30).** The linear form assumes that the surface reacts at a rate close to k. In a paste (SI 0.0043) alite reacts at 0.6 % of k, so the linear form slows it too much: for a 1 µm shell (D_eff 1e-13 m2/s, C_eq 135 mol/m3) it multiplies the rate by 0.10, while a flux balance with the full rate law gives 0.42, counting 3 Ca per alite. For 5 µm: 0.02 and 0.18. The flux balance must also include the 3 Ca per alite, which the linear form leaves out.
+- Set `stoich` to 3 for alite. The Session 57 input left it out, so the default of 1 was used.
 - Consider runtime selection of the limiting DC when multiple DCs are potentially bottlenecking (currently pinned per-phase in config).
 
 **Impact.** This validation run is the empirical anchor needed before we can honestly answer the Camp A / Camp B question for THAMES ("when does diffusion take over?") or defensibly enable transport for a production phase in a future release. Not urgent, but the natural next step for the transport thread.
@@ -3029,7 +3030,22 @@ The solids differed little in this short time: with 0.1 M Na2SO4 leaching, ettr-
 
 ---
 
-### Saturating Rate model runs 3600 times too slowly: seconds used as hours
+### Saturating Rate model runs 3600 times too slowly: seconds used as hours — FIXED 2026-12-30 (backend 6.0.11)
+
+**Fixed.** The constant is converted to per hour when it is read. The same review found two more unit errors, both in options that no default phase uses:
+
+- **Per hour used as per second.** The Standard and Pozzolanic models passed their constants per hour to the shell-diffusion factor and to the JMAK growth velocity, which need them per second. Both were 3600 times too high.
+- **Shell concentration.** All three models gave the shell factor concentrations in mol per kg of water, but it needs mol/m3. The Damkohler number Da came out 1000 times too large, so the shell slowed reactions far too much. This affects the 40 % shell slowdown reported in Session 57.
+
+**What the repeated runs show** (alite with the Session 57 inputs):
+
+- **The Garrault and Nonat comparison did not test the alite rate.** At 22 mM Ca, dissolved Si is 0.031 mM with the old rate and with one 3600 times faster. C-S-H, in equilibrium with the solution, sets it.
+- **Alite paste, w/c 0.45, no shell:** alite reacted at 14 h goes from 0.4 % to 96 %, and the run stops there because no space is left. It now starts too fast, because C-S-H forms without delay.
+- **The 11 mM Ca run cannot be used with the corrected rate.** The input is a paste with w/c 0.45, not a dilute suspension. Fixed concentrations are applied once per step, and the solution drifts far from them in between.
+
+**Still to do:** repeat the portlandite runs (S52), and set up the Garrault experiment as a dilute suspension.
+
+Original entry below.
 
 **Kind.** Latent bug class. Found 2026-12-28, present since the model was added (S52, `0754968`). No default phase uses this model.
 
