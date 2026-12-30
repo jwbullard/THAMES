@@ -3058,3 +3058,19 @@ The solids differed little in this short time: with 0.1 M Na2SO4 leaching, ettr-
 **Kind.** Latent bug class. Found 2026-12-28.
 
 Clinker MgO is released into the Periclase component (`impurityDCID_[2]` in `KineticController.cc`). If periclase has a kinetic model, the released MgO stays there as solid periclase: in cement 168 paste it grew from 1.41 to 1.66 vol% in 28 d. **Proposed fix.** Release the MgO to the solution.
+
+---
+
+### Hydration page: "Load from previous" list looks unordered because it shows no dates — FIXED 2026-12-30
+
+**Fixed.** Each name now has its creation date beside it, newest first. The date comes from the database, or from the configuration file for a run without a record. The blocked selection handler is fixed too. Original entry below.
+
+**Kind.** Release hygiene (user experience, alpha.5). Reported by Jeff 2026-12-30.
+
+**Symptom.** The list of previous hydration operations seems to be in no rational order. Jeff wants descending creation date or alphabetical by name.
+
+**Cause.** The list is already newest first: `_refresh_load_operation_list` (`thames_hydration_panel.py:1844`) sorts by the time the configuration file was last modified. In Jeff's 80 operations that matches the creation times in the database. But the list shows only names, so the order cannot be seen, and sweeps run in parallel (`m04`, `m03`, `m02`, `m05`, `m01`) look shuffled. The microstructure list on the same page is alphabetical, which adds to the confusion.
+
+**Proposed fix.** Keep newest first and show the creation date beside each name, for example `HY-w32LS-610    2026-12-30 10:08`. Alternative: alphabetical, to match the microstructure list. Take the date from the database, since copying an operation folder can change file times; use the file time for an operation with no database record.
+
+**Fix at the same time.** If the operations folder does not exist, the function returns while the selection handler is still blocked, so later choices in the list would do nothing.

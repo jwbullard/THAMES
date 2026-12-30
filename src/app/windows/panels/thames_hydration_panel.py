@@ -15,6 +15,7 @@ Key features:
 import gi
 import json
 import logging
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Optional, Dict, Any, List
 
@@ -261,11 +262,17 @@ class THAMESHydrationPanel(Gtk.Box):
         self.load_op_box.pack_start(load_label, False, False, 0)
 
         # ComboBox for previous hydration operations
-        self.load_operation_store = Gtk.ListStore(str, str)  # display_name, config_path
+        # operation name, config path, creation date
+        self.load_operation_store = Gtk.ListStore(str, str, str)
         self.load_operation_combo = Gtk.ComboBox.new_with_model(self.load_operation_store)
         load_renderer = Gtk.CellRendererText()
         self.load_operation_combo.pack_start(load_renderer, True)
         self.load_operation_combo.add_attribute(load_renderer, "text", 0)
+        load_date_renderer = Gtk.CellRendererText()
+        load_date_renderer.set_property("xalign", 1.0)
+        load_date_renderer.set_property("xpad", 12)
+        self.load_operation_combo.pack_start(load_date_renderer, False)
+        self.load_operation_combo.add_attribute(load_date_renderer, "text", 2)
         self.load_operation_combo.set_hexpand(True)
         self.load_operation_combo.set_sensitive(False)
         self.load_operation_combo.connect("changed", self._on_load_operation_selected)
@@ -1842,29 +1849,52 @@ class THAMESHydrationPanel(Gtk.Box):
     # ------------------------------------------------------------------
 
     def _refresh_load_operation_list(self) -> None:
-        """Populate the load operation combo with previous hydration operations."""
-        self.load_operation_combo.handler_block_by_func(self._on_load_operation_selected)
-        self.load_operation_store.clear()
+        """List the previous hydration operations, newest first, with their dates."""
         ops_dir = self.service_container.directories_service.get_operations_path()
-        if not ops_dir.exists():
-            return
+        created_times = self._get_operation_creation_times()
 
-        configs = []
-        for op_dir in ops_dir.iterdir():
-            if not op_dir.is_dir():
-                continue
-            for config_file in op_dir.glob("*_hydration_config.json"):
-                try:
-                    mtime = config_file.stat().st_mtime
-                    configs.append((op_dir.name, str(config_file), mtime))
-                except OSError:
-                    continue
+        operations = []
+        if ops_dir.exists():
+            for config_file in ops_dir.glob("*/*_hydration_config.json"):
+                op_name = config_file.parent.name
+                created = created_times.get(op_name)
+                if created is None:
+                    # The database has no record of it, so use the file's time.
+                    try:
+                        created = datetime.fromtimestamp(config_file.stat().st_mtime)
+                    except OSError:
+                        # The file was deleted after it was found: leave it out.
+                        continue
+                operations.append((created, op_name, str(config_file)))
+        operations.sort(reverse=True)
 
-        # Sort newest first
-        configs.sort(key=lambda x: x[2], reverse=True)
-        for op_name, config_path, _ in configs:
-            self.load_operation_store.append([op_name, config_path])
-        self.load_operation_combo.handler_unblock_by_func(self._on_load_operation_selected)
+        self.load_operation_combo.handler_block_by_func(self._on_load_operation_selected)
+        try:
+            self.load_operation_store.clear()
+            for created, op_name, config_path in operations:
+                self.load_operation_store.append(
+                    [op_name, config_path, created.strftime("%Y-%m-%d %H:%M")]
+                )
+        finally:
+            self.load_operation_combo.handler_unblock_by_func(
+                self._on_load_operation_selected
+            )
+
+    def _get_operation_creation_times(self) -> Dict[str, datetime]:
+        """Creation time of each operation in the database, in local time."""
+        try:
+            operations = self.service_container.operation_service.get_all()
+            # The database stores UTC without a time zone.
+            return {
+                op.name: op.queued_at.replace(tzinfo=timezone.utc)
+                .astimezone()
+                .replace(tzinfo=None)
+                for op in operations
+                if op.queued_at is not None
+            }
+        except Exception as e:
+            self.logger.warning(f"Could not read operation dates: {e}")
+            return {}
 
     def _on_load_operation_selected(self, combo: Gtk.ComboBox) -> None:
         """Handle selection of a previous hydration operation from the combo."""
