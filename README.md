@@ -46,23 +46,31 @@ Pre-built binaries are published as GitHub releases. Pick the latest pre-release
 matching your platform:
 
 - **Windows 10/11 (x64)**
-  [Installer (.exe)](https://github.com/jwbullard/THAMES/releases/latest) —
+  [Installer (.exe)](https://github.com/jwbullard/THAMES/releases) —
   user-local install at `%LOCALAPPDATA%\Programs\THAMES\`, no admin required.
-  Or [portable ZIP](https://github.com/jwbullard/THAMES/releases/latest) for
-  managed environments where installers are blocked.
-- **macOS** — DMG packaging is in progress; for now, build from source
-  (see [docs/ALPHA_RELEASE_PREPARATION.md](docs/ALPHA_RELEASE_PREPARATION.md)).
+- **macOS (Apple Silicon)**
+  [`THAMES-<version>-macOS.zip`](https://github.com/jwbullard/THAMES/releases) —
+  unzip it and drag `THAMES.app` to your Applications folder.
 - **Linux** — Build from source.
 
-The installer and ZIP are not currently code-signed. Windows SmartScreen
-will warn the first time you launch them: click **More info → Run anyway**.
-Code-signing is planned for the beta release.
+The downloads are not yet signed with a Microsoft or Apple developer
+certificate, so both systems warn you the first time. Code-signing is planned
+for the beta release.
+
+- **Windows:** SmartScreen warns when you run the installer. Click
+  **More info → Run anyway**.
+- **macOS:** the first time you open each new version:
+  1. Double-click THAMES. When macOS says that "THAMES" was not opened, click
+     **Done** (not Move to Trash).
+  2. Open **System Settings → Privacy & Security** and scroll down to
+     "THAMES" was blocked to protect your Mac.
+  3. Click **Open Anyway**, then confirm with your password or Touch ID.
 
 ---
 
 ## Quick start
 
-1. Install (or unzip and run `THAMES.exe`).
+1. Install THAMES (see [Download](#download)) and open it.
 2. **Help → Getting Started** opens a pre-rendered section of the User Manual
    in your browser with figures and cross-references intact.
 3. The typical flow:

@@ -3,6 +3,16 @@ THAMES 1.0.0-alpha.5 - Release Notes
 
 (working draft)
 
+### Downloads
+
+- **Windows:** `THAMES-1.0.0-alpha.5-win64-setup.exe`. Inno Setup installer; installing over an earlier alpha keeps your data.
+- **macOS (Apple Silicon):** `THAMES-1.0.0-alpha.5-macOS.zip`. Unzip it and drag `THAMES.app` to your Applications folder. THAMES is not notarized by Apple, so macOS blocks it the first time you open each new version:
+  1. Double-click THAMES. When macOS says that "THAMES" was not opened, click **Done** (not Move to Trash).
+  2. Open **System Settings → Privacy & Security** and scroll down to "THAMES" was blocked to protect your Mac.
+  3. Click **Open Anyway**, then confirm with your password or Touch ID.
+
+  Right-click → Open, which earlier release notes recommended, no longer works on macOS 15 and later.
+
 ### Fixes since alpha-4.7
 
   1. **Materials page: a material can no longer become impossible to save.** If the phase mass fractions of a material summed to between 0.001 and 0.01 away from 1, the material was stored but every later attempt to save it failed with "Total phase fraction must equal 1.0", whatever you entered. Materials in that state can now be corrected in the dialog and saved. A save that fails now leaves the stored material exactly as it was.
