@@ -3104,12 +3104,13 @@ Clinker MgO is released into the Periclase component (`impurityDCID_[2]` in `Kin
 
 ---
 
-### Nine outdated UI tests fail on `main`
+### Eleven UI tests fail on `main`
 
 **Kind.** Release hygiene (alpha.5). Found 2027-01-01, in addition to the 3 already known in `tests/test_hydration_products_service.py`.
 
 - `tests/test_kinetic_defaults_service.py`: 4 tests (hemihydrate and sulfate names)
 - `tests/test_hydration_integration.py`: 4 tests
 - `tests/test_simparams_service.py`: `test_thamesname_mapping`
+- `tests/test_hydration_ui_components.py`: `test_suggested_products_for_slag` and `test_all_products_have_gems_name_match`
 
 They fail the same way before and after backend 6.0.12. Check each one: it may be outdated, or it may show a real fault.

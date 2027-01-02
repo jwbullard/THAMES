@@ -30,6 +30,7 @@ from app.services.kinetic_defaults_service import (
     KineticDefaultsService,
     get_kinetic_defaults_service,
 )
+from app.services.kinetic_preferences_service import same_kinetics
 from app.utils.icon_utils import load_carbon_icon
 
 
@@ -930,7 +931,7 @@ class HydrationProductSelectorWidget(Gtk.Box):
     # =========================================================================
 
     def set_microstructure_phases(self, phases: List[str],
-                                  reset_kinetics: bool = True) -> None:
+                                  reset_kinetics: bool = True) -> List[str]:
         """
         Set the phases from the input microstructure.
 
@@ -943,12 +944,20 @@ class HydrationProductSelectorWidget(Gtk.Box):
                 (built-in plus saved user defaults), discarding pencil edits
                 made for an earlier run. Pass False while Load from previous
                 restores the microstructure, so the loaded kinetics stand.
+
+        Returns:
+            Names of the phases whose kinetics differed from the defaults and
+            were reset, in alphabetical order.
         """
         self.microstructure_phases = set(phases)
 
         # Through alpha-4.6 this dict was never cleared, so pencil edits from
         # one run leaked into later runs in the same session.
+        reset_phases = []
         if reset_kinetics:
+            reset_phases = sorted(
+                name for name, kinetics in self.kinetic_configurations.items()
+                if not self._is_default_kinetics(name, kinetics))
             self.kinetic_configurations.clear()
 
         # Initialize kinetic configurations with defaults for microstructure phases
@@ -964,6 +973,14 @@ class HydrationProductSelectorWidget(Gtk.Box):
         self._update_count_label()
 
         self.logger.info(f"Set {len(phases)} microstructure phases")
+        return reset_phases
+
+    def _is_default_kinetics(self, gems_name: str, kinetics: Dict[str, Any]) -> bool:
+        """Whether a phase's kinetics are the same as its defaults."""
+        defaults = self.kinetic_defaults.get_kinetics_for_phase(gems_name)
+        # A phase without default kinetics is Thermodynamic
+        return same_kinetics(
+            kinetics, defaults.to_dict() if defaults else {"type": "Thermodynamic"})
 
     def get_microstructure_phases(self) -> List[str]:
         """

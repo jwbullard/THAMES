@@ -18,7 +18,7 @@ import os
 import psutil
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING, Optional, List, Dict, Any, Callable
+from typing import TYPE_CHECKING, Optional, List, Dict, Any, Callable, Set
 from dataclasses import dataclass, field, asdict
 from enum import Enum
 
@@ -1854,6 +1854,25 @@ class OperationsMonitoringPanel(Gtk.Box):
             import traceback
             self.logger.error(traceback.format_exc())
             # Don't fail the operation - these are post-processing optimizations
+        finally:
+            # This can run on the monitoring thread; widgets may be changed
+            # only on the main thread.
+            GLib.idle_add(self._show_new_microstructure)
+
+    def _show_new_microstructure(self) -> bool:
+        """Update the Hydration page's list (called on the main thread)."""
+        hydration_panel = getattr(self.main_window, 'hydration_panel', None)
+        if hydration_panel:
+            hydration_panel.refresh_microstructure_list()
+        return False  # Don't repeat
+
+    def get_unfinished_microstructure_names(self) -> Set[str]:
+        """Names of microstructure operations that are running or paused."""
+        return {
+            operation.name for operation in list(self.operations.values())
+            if operation.operation_type == OperationType.MICROSTRUCTURE_GENERATION
+            and operation.status in (OperationStatus.RUNNING, OperationStatus.PAUSED)
+        }
 
     def _on_elastic_moduli_calculation_completed(self, operation) -> None:
         """Post-completion hook for elastic moduli operations.

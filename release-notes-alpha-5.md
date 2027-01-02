@@ -92,6 +92,10 @@ THAMES 1.0.0-alpha.5 - Release Notes
 
   33. **Unused diffusion rate constants are gone from the kinetics editors.** "Diff. late" was never used by any Standard or Pozzolanic phase, and "Diff. early" was never used by Standard phases. Results do not change. In the Pozzolanic model, "Diff. early" does limit the rate and is now called "Diff. limit". Earlier runs and saved defaults still load.
 
+  34. **Hydration page: new microstructures appear in the list by themselves.** The list of starting microstructures was filled only when THAMES started or when you clicked the refresh button, so it was easy to start a run from an older microstructure by mistake. The list is now updated when a microstructure is finished and each time you open the Hydration page. Your selection and kinetics stay as they were. Refreshing used to clear the selection.
+
+  35. **Hydration page: a notice when kinetics are reset.** Choosing a microstructure sets every phase back to its default kinetics. If that discards kinetics you had changed, a message now names the phases.
+
 ### Known Limitations
 
   1. **Do not use sulfate attack or leaching simulations yet.** The THAMES interface does not offer them, but they can be started from the command line (simulation types 3 and 4). With adaptive time steps, simulated time jumps backward when the attack begins, and the pore solution can contain large amounts of sulfide or oxygen that should not be there. Results after the attack begins are not reliable. The program now prints a warning when one of these simulations starts, and records it in `run_metadata.json`. Ordinary hydration runs are not affected.

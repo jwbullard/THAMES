@@ -17,7 +17,7 @@ import json
 import logging
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import TYPE_CHECKING, Optional, Dict, Any, List
+from typing import TYPE_CHECKING, Optional, Dict, Any, List, Tuple
 
 gi.require_version('Gtk', '3.0')
 from gi.repository import Gtk, GObject, GLib
@@ -91,12 +91,17 @@ class THAMESHydrationPanel(Gtk.Box):
         # microstructure; the restore must not reset the loaded kinetics.
         self._loading_operation = False
 
+        # Filled by refresh_microstructure_list at least once
+        self._microstructures_listed = False
+        # When the selected image file was last changed, as of its selection
+        self._selected_microstructure_time: Optional[float] = None
+
         # Setup UI
         self._setup_ui()
         self._connect_signals()
 
         # Load available microstructures
-        self._refresh_microstructure_list()
+        self.refresh_microstructure_list(announce=True)
 
         self.logger.info("THAMES Hydration panel initialized")
 
@@ -224,7 +229,7 @@ class THAMESHydrationPanel(Gtk.Box):
         refresh_btn = Gtk.Button()
         refresh_btn.set_image(Gtk.Image.new_from_icon_name("view-refresh", Gtk.IconSize.BUTTON))
         refresh_btn.set_tooltip_text("Refresh microstructure list")
-        refresh_btn.connect("clicked", lambda b: self._refresh_microstructure_list())
+        refresh_btn.connect("clicked", lambda b: self.refresh_microstructure_list(announce=True))
         self.micro_combo_box.pack_start(refresh_btn, False, False, 0)
 
         content.pack_start(self.micro_combo_box, False, False, 0)
@@ -996,66 +1001,122 @@ class THAMESHydrationPanel(Gtk.Box):
         self.product_selector.connect("configure-affinity", self._on_configure_affinity)
         self.product_selector.connect("configure-csh", self._on_configure_csh)
 
-    def _refresh_microstructure_list(self) -> None:
-        """Refresh the list of available microstructures."""
-        self.microstructure_store.clear()
+    def refresh_microstructure_list(self, announce: bool = False) -> None:
+        """Bring the list of starting microstructures up to date.
+
+        The selected microstructure stays selected, and its phases and
+        kinetics are left alone. If its image file is gone, nothing is
+        selected afterward. If the file was replaced, it is read again.
+
+        Args:
+            announce: Report the number of microstructures in the log
+        """
+        if self.microstructure_combo.get_property("popup-shown"):
+            # Don't change the list while the user is choosing from it
+            GLib.timeout_add(500, self._refresh_after_popup, announce)
+            return
 
         try:
-            # Get operations directory
-            ops_dir = self.service_container.directories_service.get_operations_path()
-
-            if not ops_dir.exists():
-                self.logger.warning(f"Operations directory does not exist: {ops_dir}")
-                return
-
-            # Find completed microstructure operations
-            # Look for both THAMES (.thames.img) and VCCTL (.img) formats
-            found_files = set()  # Track to avoid duplicates
-
-            # iterdir() returns filesystem order, which looks random to the
-            # user; list operations alphabetically (case-insensitive).
-            for op_dir in sorted(ops_dir.iterdir(), key=lambda p: p.name.lower()):
-                if not op_dir.is_dir():
-                    continue
-
-                # Skip hydration operations. Their folder holds a copy of the
-                # starting image, but their phase mapping lists every product
-                # allowed in that run, so selecting the copy locked products
-                # as microstructure phases. Starting images belong to the
-                # microstructure operation that made them.
-                if (op_dir / "simparams.json").exists():
-                    continue
-
-                # Pattern 1: THAMES format - {name}.thames.img
-                for mic_file in sorted(op_dir.glob("*.thames.img")):
-                    if str(mic_file) not in found_files:
-                        display_name = f"{op_dir.name} / {mic_file.name}"
-                        self.microstructure_store.append([display_name, str(mic_file)])
-                        found_files.add(str(mic_file))
-                        self.logger.debug(f"Found THAMES microstructure: {display_name}")
-
-                # Pattern 2: VCCTL format - {name}.img (but not .thames.img)
-                for mic_file in sorted(op_dir.glob("*.img")):
-                    # Skip if it's a THAMES file (already found) or a time-series file
-                    if ".thames.img" in mic_file.name:
-                        continue
-                    # Skip hydration output files (contain 'h.' pattern like .img.25h.100)
-                    if "h." in mic_file.name or "HydrationOf_" in mic_file.name:
-                        continue
-                    if str(mic_file) not in found_files:
-                        display_name = f"{op_dir.name} / {mic_file.name}"
-                        self.microstructure_store.append([display_name, str(mic_file)])
-                        found_files.add(str(mic_file))
-                        self.logger.debug(f"Found VCCTL microstructure: {display_name}")
-
-            if len(self.microstructure_store) == 0:
-                self._log_message("No microstructure files found. Generate a microstructure first.")
-            else:
-                self._log_message(f"Found {len(self.microstructure_store)} microstructure(s)")
-
+            rows = self._find_microstructures()
         except Exception as e:
             self.logger.error(f"Error refreshing microstructure list: {e}")
             self._log_message(f"Error: {e}")
+            return
+
+        selected = self.selected_microstructure_path
+        selected_time = self._modified_time(selected)
+        if selected_time is not None and str(selected) not in [path for _, path in rows]:
+            # Load from previous can select an image in a hydration folder,
+            # which the search leaves out.
+            rows.append((f"(from operation) {selected.name}", str(selected)))
+
+        new_names = []
+        if self._microstructures_listed:
+            known = {row[1] for row in self.microstructure_store}
+            new_names = [name for name, path in rows if path not in known]
+        self._microstructures_listed = True
+
+        self.microstructure_combo.handler_block_by_func(self._on_microstructure_changed)
+        try:
+            self.microstructure_store.clear()
+            for name, path in rows:
+                tree_iter = self.microstructure_store.append([name, path])
+                if selected is not None and path == str(selected):
+                    self.microstructure_combo.set_active_iter(tree_iter)
+        finally:
+            self.microstructure_combo.handler_unblock_by_func(
+                self._on_microstructure_changed)
+
+        if selected is not None and selected_time != self._selected_microstructure_time:
+            if selected_time is None:
+                self._log_message(
+                    f"The selected microstructure no longer exists: {selected.name}")
+            self._on_microstructure_changed(self.microstructure_combo)
+
+        for name in new_names:
+            self._log_message(f"New microstructure in the list: {name}")
+        if not rows:
+            if announce:
+                self._log_message(
+                    "No microstructure files found. Generate a microstructure first.")
+        elif announce:
+            self._log_message(f"Found {len(rows)} microstructure(s)")
+
+    def _refresh_after_popup(self, announce: bool) -> bool:
+        """Refresh once the drop-down list has closed (called by a timer)."""
+        self.refresh_microstructure_list(announce)
+        return False  # Don't repeat: a list that is still open sets a new timer
+
+    @staticmethod
+    def _modified_time(path: Optional[Path]) -> Optional[float]:
+        """When the file was last changed, or None if there is no such file."""
+        try:
+            return path.stat().st_mtime if path is not None else None
+        except OSError:
+            return None
+
+    def _find_microstructures(self) -> List[Tuple[str, str]]:
+        """Starting microstructures on disk, as (name to display, path)."""
+        ops_dir = self.service_container.directories_service.get_operations_path()
+        if not ops_dir.exists():
+            self.logger.warning(f"Operations directory does not exist: {ops_dir}")
+            return []
+
+        # None while the main window is still being built
+        operations_panel = getattr(self.main_window, 'operations_panel', None)
+        unfinished = (operations_panel.get_unfinished_microstructure_names()
+                      if operations_panel else set())
+
+        rows = []
+        # iterdir() returns filesystem order, which looks random to the
+        # user; list operations alphabetically (case-insensitive).
+        for op_dir in sorted(ops_dir.iterdir(), key=lambda p: p.name.lower()):
+            if not op_dir.is_dir():
+                # Not an operation
+                continue
+
+            if op_dir.name in unfinished:
+                # The image may be incomplete; it is listed once it is finished
+                continue
+
+            # Skip hydration operations. Their folder holds a copy of the
+            # starting image, but their phase mapping lists every product
+            # allowed in that run, so selecting the copy locked products
+            # as microstructure phases. Starting images belong to the
+            # microstructure operation that made them.
+            if (op_dir / "simparams.json").exists():
+                continue
+
+            # THAMES format - {name}.thames.img
+            images = sorted(op_dir.glob("*.thames.img"))
+            # VCCTL format - {name}.img, without hydration output files
+            # (names like .img.25h.100)
+            images += [f for f in sorted(op_dir.glob("*.img"))
+                       if ".thames.img" not in f.name
+                       and "h." not in f.name
+                       and "HydrationOf_" not in f.name]
+            rows += [(f"{op_dir.name} / {f.name}", str(f)) for f in images]
+        return rows
 
     # =========================================================================
     # Time Parameter Handlers
@@ -1271,6 +1332,7 @@ class THAMESHydrationPanel(Gtk.Box):
         tree_iter = combo.get_active_iter()
         if tree_iter is None:
             self.selected_microstructure_path = None
+            self._selected_microstructure_time = None
             self.selected_operation_name = None
             self.micro_info_label.set_text("")
             self.microstructure_ref_label.set_text("")
@@ -1283,6 +1345,8 @@ class THAMESHydrationPanel(Gtk.Box):
         path_str = model[tree_iter][1]
 
         self.selected_microstructure_path = Path(path_str)
+        self._selected_microstructure_time = self._modified_time(
+            self.selected_microstructure_path)
         self.selected_operation_name = self.selected_microstructure_path.parent.name
 
         # Update reference label with microstructure operation name
@@ -1336,10 +1400,15 @@ class THAMESHydrationPanel(Gtk.Box):
                 )
 
                 # Load phases into the product selector
-                self.product_selector.set_microstructure_phases(
+                reset_phases = self.product_selector.set_microstructure_phases(
                     microstructure_phases,
                     reset_kinetics=not self._loading_operation)
                 self._log_message(f"Loaded {num_phases} microstructure phases")
+                if reset_phases:
+                    self._log_message(
+                        f"Kinetics reset to defaults: {', '.join(reset_phases)}")
+                    # Once the drop-down list has closed
+                    GLib.idle_add(self._show_kinetics_reset, reset_phases)
             else:
                 # No phase mapping - clear microstructure phases
                 self.product_selector.clear_microstructure_phases()
@@ -1349,6 +1418,23 @@ class THAMESHydrationPanel(Gtk.Box):
             self.product_selector.clear_microstructure_phases()
 
         self._log_message(f"Selected microstructure: {display_name}")
+
+    def _show_kinetics_reset(self, phases: List[str]) -> bool:
+        """Tell the user which changed kinetics a new microstructure discarded."""
+        dialog = Gtk.MessageDialog(
+            transient_for=self.main_window,
+            modal=True,
+            message_type=Gtk.MessageType.INFO,
+            buttons=Gtk.ButtonsType.OK,
+            text="Kinetics reset to defaults",
+        )
+        dialog.format_secondary_text(
+            "Choosing a microstructure sets every phase back to its default "
+            "kinetics. Your changes to these phases were discarded:\n\n"
+            + "\n".join(phases))
+        dialog.run()
+        dialog.destroy()
+        return False  # run once
 
     def _on_configure_phase(self, widget: HydrationProductSelectorWidget, gems_name: str, has_csh: bool) -> None:
         """Open combined phase configuration dialog (kinetics + affinity + C-S-H)."""

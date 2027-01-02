@@ -1270,6 +1270,9 @@ This GTK3 desktop application provides an intuitive interface for:</span>
                 # Refresh material lists when Mix Design tab becomes visible
                 # This ensures newly created materials appear in dropdowns
                 self.mix_design_panel.refresh_material_lists()
+            elif tab_name == "Hydration" and hasattr(self, 'hydration_panel'):
+                # Show microstructures made or deleted since the last visit
+                self.hydration_panel.refresh_microstructure_list()
     
     # Aliases accepted by switch_to_tab, mapped to the tab label (lower case)
     _TAB_ALIASES = {
