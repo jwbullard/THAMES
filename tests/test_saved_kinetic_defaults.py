@@ -49,6 +49,26 @@ def test_defaults_saved_before_alpha5(make):
     assert prefs.get_user_default('Quartz')['siexp'] == 2.0
 
 
+def test_unused_rate_constants_are_not_a_difference(make):
+    old = builtin('Gypsum', diffusionRateConstEarly=5e-6,
+                  diffusionRateConstLate=5e-6)
+    prefs = make({'Gypsum': old, 'Calcite': {'type': 'Thermodynamic'}})
+    assert prefs.find_outdated() == []
+    used = kds.get_kinetic_defaults_service().get_kinetics_for_phase('Gypsum')
+    assert used.to_dict() == builtin('Gypsum')
+    assert type(used).from_dict(old) == used
+
+
+@pytest.mark.parametrize('phase', ['Gypsum', 'CA2S(am)'])
+def test_kinetics_of_an_older_run_still_load(make, phase):
+    make()
+    old = builtin(phase, diffusionRateConstEarly=3e-9,
+                  diffusionRateConstLate=3e-9, siexp=2.0)
+    used = kds.get_kinetic_defaults_service().get_kinetics_with_override(phase, old)
+    kept = {'diffusionRateConstEarly': 3e-9} if phase == 'CA2S(am)' else {}
+    assert used.to_dict() == builtin(phase, siexp=2.0, **kept)
+
+
 def test_old_arcanite_copy_is_recognized(make):
     old = kds.KineticDefaultsService.ALKALI_SULFATE_STANDARD['Arcanite'].to_dict()
     found, = make({'Arcanite': old}).find_outdated()
@@ -148,7 +168,7 @@ def test_question_checks_only_old_copies(make):
     d = ChangedKineticDefaultsDialog(None, outdated)
     assert d.get_choices() == {'CA2S(am)': True, 'CAS2(am)': False}
     d.destroy()
-    assert 'early diffusion rate: 0.833 → 0.002' in describe_change(
+    assert 'diffusion limit: 0.833 → 0.002' in describe_change(
         outdated[0].saved, outdated[0].builtin)
 
 

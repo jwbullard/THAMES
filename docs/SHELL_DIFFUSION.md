@@ -6,10 +6,12 @@ the physics decide when diffusion becomes rate-limiting: as the product
 shell around a reactant grain thickens, the diffusive flux through the
 shell drops until it eventually caps the intrinsic dissolution rate.
 
-    r_effective = r_kinetic_at_bulk_omega · factor(k, D_eff, δ, C_eq)
+    r_effective = r(SI in the pore solution) · factor
 
-where `factor ∈ (0, 1]` is a bin-weighted average of the per-bin
-correction `1 / (1 + Da)` with `Da = k · δ_bin / (D_eff · C_eq)`.
+where `factor` is between 0 and 1. For each shell thickness, the saturation
+index at the surface is found from a balance between surface reaction and
+diffusion, using the phase's full rate law (§3). The factor is the rate there
+divided by the rate without a shell, averaged over the surface.
 
 **Why it exists.** There is a long-standing and unresolved
 controversy in cement science about when diffusion-controlled kinetics
@@ -36,13 +38,14 @@ pair.
 
 | File | Role |
 |---|---|
-| `src/thameslib/TransportStats.h/.cc` | Pure-math POD types + `aggregateShellDistribution` free function in `namespace xport` — no THAMES deps. Turns a raw per-site δ distribution into a K-bin equal-frequency histogram. Unit-tested standalone (`test_transport_stats`). |
+| `src/thameslib/TransportStats.h/.cc` | Pure-math POD types + `aggregateShellDistribution` free function in `namespace transport` — no THAMES deps. Turns a raw per-site δ distribution into a K-bin equal-frequency histogram. Unit-tested standalone (`test_transport_stats`). |
 | `src/thameslib/TransportParameters.h` | POD struct holding `{dEff, normalRadiusVoxels, numShellBins, maxWalkSteps, limitingDCName, stoich}` for one phase's opt-in transport block. |
-| `src/thameslib/TransportCorrection.h/.cc` | Pure-math free functions in `namespace xport` — `shellCorrectionFactor` (production path, linear-rate closed form summed per bin), `solveSurfaceConcentration` (Brent iteration on an arbitrary driving-force functor — implemented and unit-tested but not yet called by any kinetic model), `pickDEff` (currently a global-`dEff` stub; per-shell-phase map is deferred). Unit-tested standalone (`test_transport_correction`). |
+| `src/thameslib/TransportCorrection.h/.cc` | Pure-math free functions in `namespace transport` — `solveSurfaceSI` (saturation index under one shell thickness), `shellCorrectionFactor` (average over the bins), `pickDEff` (returns one global `dEff`; a map by shell phase is deferred). Unit-tested standalone (`test_transport_correction`). |
 | `src/thameslib/KineticData.h` | Adds `std::optional<TransportParameters> transport` — parse-time carrier. |
 | `src/thameslib/KineticController.h/.cc` | Adds `parseTransportBlock` and calls it from `parseKineticDataForStandard / -Pozzolanic / -SaturatingRate` after `parseNucleationBlock`. Also carries a verbose-gated per-cycle shell-thickness histogram diagnostic that is independent of the production consumption path. |
 | `src/thameslib/Lattice.h/.cc` | Adds `estimateOutwardNormal` (ball-centroid outward-normal method), `walkToElectrolyte` (step-limited walk through product-phase voxels), and `computeShellStats` (aggregates one phase's per-site δ into the K-bin histogram). |
-| `src/thameslib/{StandardKineticModel, SaturatingRateModel, PozzolanicModel}.{h,cc}` | Each carries a `std::optional<TransportParameters> transport_` member and a `limitingDCId_`. Each `calculateKineticStep` multiplies `area` by `shellCorrectionFactor(...)` when the transport block is present and the limiting DC resolved to a valid id. Standard's call-site block comment carries the full derivation; SR and Pozz point at it. |
+| `src/thameslib/KineticModel.h/.cc` | Base class. Holds `transport_`, `limitingDCId_` and the shell functions used by all three models: `setTransport`, `measureShell` (thickness, from the microstructure only), `calcEquilibriumConcentration` (C_eq, from the solution only) and `shellFactor`. |
+| `src/thameslib/{StandardKineticModel, SaturatingRateModel, PozzolanicModel}.{h,cc}` | Each supplies `surfaceRate(SI)`, its rate per square meter without a shell, and multiplies its rate by `shellFactor`. |
 | `src/unit_tests/{test_transport_stats,test_transport_correction}` + build harnesses | Standalone regression tests. |
 
 ## 2. JSON schema
@@ -50,75 +53,82 @@ pair.
 ```json
 "kinetic_data": {
   "type": "SaturatingRate",
-  "rateConstant": 1.253e-4,
-  "dissolution": { ... },
+  "dissolution": { "rateConstant": 1.253e-4, "B": 0.0475, "n": 3.73 },
   "transport": {
-    "dEff": 1.0e-13,
-    "normalRadiusVoxels": 2.5,
-    "numShellBins": 5,
-    "maxWalkSteps": 50,
-    "limitingDCName": "Ca+2",
-    "stoich": 3.0
+    "D_eff": { "value": 1.0e-13 },
+    "normalRadius": { "value": 2.5 },
+    "numShellBins": { "value": 5 },
+    "maxWalkSteps": { "value": 50 },
+    "stoich": { "value": 3.0 },
+    "limitingDC": "Ca+2"
   }
 }
 ```
 
-**All fields are scalar** — no `{value, range, provenance}` wrapping.
-This is deliberately different from the CNT `nucleation` block: shell-
-diffusion parameters are physical measurements (D_eff has literature
-values for common shell compositions) or geometric knobs (K, walk cap),
-not knobs to sweep. If a paper publishes a new D_eff for Ca²⁺ through
-C-S-H, edit the JSON. The CNT block's provenance metadata exists
-because γ and A₀ are jointly degenerate and users sweep them; that's
-not the case here.
+Each number is given as `{"value": ...}`; `range` and `provenance` may be added
+and are ignored by the program. `D_eff` and `limitingDC` are required.
 
 **Absence of the `transport` block is the default.** When the block
 is absent, `KineticData::transport` stays empty, the kinetic model
-sees `transport_.has_value() == false`, and `area *= shellCorr` is
-skipped. Backwards-compatible with every existing config.
+sees `transport_.has_value() == false`, and the factor is exactly 1. Backwards-compatible with every existing config.
 
 **Field notes:**
 
 | Field | Default | Notes |
 |---|---|---|
-| `dEff` | 0.0 (must supply) | Effective diffusivity of the limiting DC through the shell, m²/s. Literature order: Ca²⁺ through C-S-H ~1e-13; SO₄²⁻ through AFm ~1e-14; Ca²⁺ through calcite shell ~1e-12. Users calibrate. |
-| `normalRadiusVoxels` | 2.5 | Radius of the ball used to estimate the outward normal at each surface site (Bullard's centroid method). Voxel units. Too small collapses to nearest-neighbor and is noisy; too large lets non-local topography bias the direction. |
+| `D_eff` | (required) | Effective diffusivity of the limiting DC through the shell, m²/s. Literature order: Ca²⁺ through C-S-H ~1e-13; SO₄²⁻ through AFm ~1e-14; Ca²⁺ through calcite shell ~1e-12. Users calibrate. |
+| `normalRadius` | 2.5 | Radius of the ball used to estimate the outward normal at each surface site (Bullard's centroid method). Voxel units. Too small collapses to nearest-neighbor and is noisy; too large lets non-local topography bias the direction. |
 | `numShellBins` | 5 | K, the number of equal-frequency bins in the per-phase δ histogram. K=1 collapses to a single scalar (debugging / byte-parity); K → N_sites approaches per-site rate summation. |
-| `maxWalkSteps` | 50 | Cap on the outward walk through product voxels. Sites whose walk exceeds this without reaching electrolyte are treated as δ → ∞ (contribute zero flux) and dropped from the aggregate — the fraction thus dropped is logged. |
-| `limitingDCName` | `""` (disabled) | Name of the DC whose diffusion through the shell rate-limits the reaction. **DC name, not IC name** — `Ca+2` for Alite / Belite / Portlandite, `SO4-2` for ettringite / gypsum, `SiO2@` for silica fume. Empty string = transport block parsed but disabled. |
+| `maxWalkSteps` | 50 | Cap on the outward walk through product voxels. Sites whose walk exceeds this without reaching electrolyte are dropped from the average, so in effect they react like the average of the other sites — the fraction thus dropped is logged. |
+| `limitingDC` | (required) | Name of the DC whose diffusion through the shell rate-limits the reaction. **DC name, not IC name** — `Ca+2` for Alite / Belite / Portlandite, `SO4-2` for ettringite / gypsum, `SiO2@` for silica fume. If the database does not have it, THAMES warns and leaves the correction off. |
 | `stoich` | 1.0 | Stoichiometric coefficient of the limiting DC in the solid's dissolution reaction. 1 for Ca in Portlandite; 3 for Ca in C3S; 6 for Ca in ettringite; 3 for SO₄ in ettringite. Used to invert bulk SI back to C_eq (see §3). |
 
 ## 3. Derivation
 
-Steady-state flux balance at a reactant surface with a product shell
-of thickness δ, for the linear rate law `r = k · (1 − C_surf/C_eq)`
-(dissolution):
+At steady state, the surface releases ions as fast as the shell carries them
+away. For a shell of thickness δ:
 
-    k · (1 − C_surf / C_eq)  =  D_eff · (C_surf − C_bulk) / δ
+    stoich · r(SI_surf)  =  D_eff · (C_surf − C_bulk) / δ
+    SI_surf              =  SI · (C_surf / C_bulk)^stoich
 
-Solve for `C_surf` and substitute back into `r`, then divide by the
-no-shell rate `r_bulk = k · (1 − C_bulk/C_eq)`:
+`r` is the phase's own rate law per square meter of surface [mol/m²/s],
+including its temperature, humidity and surface-area factors. `solveSurfaceSI`
+finds the one value of `C_surf` between `C_bulk` and `C_eq` that satisfies this,
+by bisection. Then, for each bin,
 
-    factor  =  r_shell / r_bulk  =  1 / (1 + Da)
-    Da      =  k · δ / (D_eff · C_eq)
+    factor  =  r(SI_surf) / r(SI)
 
-`Da` is the Damköhler number: the surface reaction rate divided by the
-rate of diffusion through the shell. It has no units when `k` is in
-mol/m²/s, `δ` in m, `D_eff` in m²/s and `C_eq` in mol/m³. Before backend
-6.0.11 the models passed `C_eq` in mol/kg of water, which made `Da` 1000
-times too large.
+and the bins are averaged, weighted by their share of the surface. Bare sites
+count as 1. Growth (SI > 1) works the same way in the other direction.
 
-`shellCorrectionFactor` sums that per-bin, weighted by `siteFraction`
-in each bin of the K-bin δ histogram. For the linear rate this is
-EXACT. For nonlinear f (Standard's `(1 − Ω^p)^q`, SR's saturating
-form), it is a first-order approximation that is exact near
-equilibrium and degrades gracefully far from equilibrium.
+**The Damköhler number.** For the simple law `r = k · (1 − C/C_eq)` the result
+is exactly
+
+    factor  =  1 / (1 + Da)
+    Da      =  stoich · k · δ / (D_eff · C_eq)
+
+`Da` is the surface reaction rate divided by the rate of diffusion through the
+shell. It has no units when `k` is in mol/m²/s, `δ` in m, `D_eff` in m²/s and
+`C_eq` in mol/m³.
+
+**Earlier versions.** Before backend 6.0.11 the models passed `C_eq` in mol/kg
+of water, which made `Da` 1000 times too large. Backend 6.0.11 used
+`1 / (1 + Da)`, without `stoich`, for every rate law. That slows a phase too
+much if it reacts far below `k`. For alite in a paste (SI 0.0043, 22 mol/m³ Ca,
+3 Ca per alite):
+
+| Shell | 6.0.11 | 6.0.12 |
+|---|---|---|
+| 0.5 µm | 0.178 | 0.554 |
+| 1 µm | 0.098 | 0.419 |
+| 5 µm | 0.021 | 0.176 |
+| 20 µm | 0.005 | 0.069 |
 
 **Limits.**
 
 - **`Da → 0`** (thin shell, large D_eff, or fast supply):
   `factor → 1` — no throttle, intrinsic rate dominates. As δ → 0 the
-  bin contributes exactly 1 to the sum (no-op).
+  bin contributes exactly 1 to the average.
 - **`Da → ∞`** (thick shell, small D_eff): `factor → 0` — diffusion
   fully rate-limits; `C_surf → C_eq` and the intrinsic rate at the
   surface collapses.
@@ -127,7 +137,7 @@ equilibrium and degrades gracefully far from equilibrium.
 
 ## 4. C_eq / K-correction dependency (critical for cold readers)
 
-The kinetic models derive C_eq at the call site from the reactant's
+`KineticModel::calcEquilibriumConcentration` gets C_eq from the reactant's
 own saturation index:
 
     C_eq = C_bulk / SI^(1/stoich)
@@ -160,6 +170,12 @@ mM`. Critical shell thickness `δ_critical = D_eff · C_eq / k` with
 reachable in late-age cement paste, so the current formulation should
 throttle in that regime.
 
+**Glass.** The saturation index of a glass can be 1e−7 to 1e−15, because
+hydrates keep dissolved Al and Si low. C_eq then comes out as high as 1e14
+mol/m³, so the shell has almost no effect. In reality portlandite or C-S-H would
+precipitate under the shell long before. See "Shell diffusion has no effect on
+glass" in `docs/DEFERRED.md`.
+
 **Any future clinker phase moving from PK to SR / Standard needs the
 same K audit before its transport block will behave sensibly.**
 `docs/DEFERRED.md` carries the standing action item.
@@ -172,9 +188,7 @@ same K audit before its transport block will behave sensibly.**
 - Per-site δ estimation via `Lattice::estimateOutwardNormal` +
   `walkToElectrolyte` (ball-centroid outward-normal method).
 - K-bin equal-frequency histogram aggregator (`aggregateShellDistribution`).
-- Linear-rate closed-form shell correction (`shellCorrectionFactor`).
-- Brent-iteration nonlinear solver (`solveSurfaceConcentration`) —
-  implemented and unit-tested; not currently called.
+- Shell correction with each model's full rate law (backend 6.0.12).
 - Per-phase parser (`KineticController::parseTransportBlock`) with
   fail-loud validation.
 - Wired into Standard, SaturatingRate, and Pozzolanic
@@ -186,9 +200,7 @@ same K audit before its transport block will behave sensibly.**
 under "Shell-diffusion long-duration validation run" and its
 "Refinements that may be worth landing first" list):
 
-- Wire `solveSurfaceConcentration` at the call sites so SR / Standard /
-  Pozzolanic get the true-nonlinear shell correction instead of the
-  linear-rate closed form. Would tighten the throttle near equilibrium.
+- A realistic limit on C_eq for glass (§4).
 - Per-shell-phase D_eff map in `pickDEff` — the loop in
   `shellCorrectionFactor` already passes `bin.dominantShellPhaseId`
   through, so the only remaining piece is a real config-driven map.
@@ -204,19 +216,17 @@ under "Shell-diffusion long-duration validation run" and its
 - `src/unit_tests/test_transport_stats` — 6 groups covering the walk,
   the normal-vector estimate, the K-bin aggregator, and the
   distributionIsPathological detector.
-- `src/unit_tests/test_transport_correction` — 8 groups covering
-  the linear closed form, the Brent solver, `pickDEff`, and
-  `shellCorrectionFactor` at Da → 0 / Da → ∞ / near-equilibrium
-  limits.
+- `src/unit_tests/test_transport_correction`: the simple law must give
+  1/(1 + Da), for dissolution and growth; alite must give the values in §3; and
+  the balance must hold at the surface.
+- **Ordinary pastes unchanged** (backend 6.0.12): limestone and fly ash pastes
+  without `transport` blocks are identical to 6.0.11 through 28 d.
+- **Pure alite paste, w/c 0.45** (backend 6.0.12, D_eff 1e-13, 3 Ca per alite).
+  Percent of alite reacted at 1, 6, 14 and 24 h: 17, 48, 74, 88. Without a
+  shell: 25, 79, 96, then stopped for lack of space.
 - **Byte-parity on CNT-off `HY-ccr152-ws45`** (Session 55) —
   17/17 CSVs identical to pre-transport-plumbing baseline through
   11 cycles when no phase declares a `transport` block.
-- **Pure-alite paste short-time throttle** (Session 57,
-  post-K-correction) — SaturatingRate Alite with
-  `transport: { dEff: 1e-13, limitingDCName: "Ca+2", stoich: 3 }`
-  gave 40% relative rate reduction at 24 h vs baseline. Empirical
-  proof the throttle activates once C_eq is physical. Direction
-  and magnitude both physically sensible.
 - **Long-duration validation run:** pending — see the POST_ALPHA
   entry. The current 6-day electrolyte-exhaustion in the S55
   pure-alite runs is a known limit that a realistic Portland paste

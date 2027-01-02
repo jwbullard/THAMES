@@ -206,16 +206,6 @@ class KineticModelEditor(Gtk.Box):
         self._add_param_row(grid, row, "Diss. rate (μmol/m²/s):", "Dissolution rate constant", spin, "dissolutionRateConst")
         row += 1
 
-        # Early diffusion rate constant
-        spin = self._create_spin_button(defaults.diffusionRateConstEarly * 1e6, 0, 1000, 0.1, 4)
-        self._add_param_row(grid, row, "Diff. early (μmol/m²/s):", "Early diffusion rate constant", spin, "diffusionRateConstEarly")
-        row += 1
-
-        # Late diffusion rate constant
-        spin = self._create_spin_button(defaults.diffusionRateConstLate * 1e6, 0, 1000, 0.1, 4)
-        self._add_param_row(grid, row, "Diff. late (μmol/m²/s):", "Late diffusion rate constant", spin, "diffusionRateConstLate")
-        row += 1
-
         # Dissolved units
         spin = self._create_spin_button(defaults.dissolvedUnits, 1, 20, 1, 0)
         self._add_param_row(grid, row, "Diss. units:", "Number of DC units per dissolution event", spin, "dissolvedUnits")
@@ -259,14 +249,9 @@ class KineticModelEditor(Gtk.Box):
         self._add_param_row(grid, row, "Diss. rate (μmol/m²/s):", "Dissolution rate constant", spin, "dissolutionRateConst")
         row += 1
 
-        # Early diffusion rate constant
+        # Diffusion limit
         spin = self._create_spin_button(defaults.diffusionRateConstEarly * 1e6, 0, 1000, 0.0001, 6)
-        self._add_param_row(grid, row, "Diff. early (μmol/m²/s):", "Early diffusion rate constant", spin, "diffusionRateConstEarly")
-        row += 1
-
-        # Late diffusion rate constant
-        spin = self._create_spin_button(defaults.diffusionRateConstLate * 1e6, 0, 1000, 0.0001, 6)
-        self._add_param_row(grid, row, "Diff. late (μmol/m²/s):", "Late diffusion rate constant", spin, "diffusionRateConstLate")
+        self._add_param_row(grid, row, "Diff. limit (μmol/m²/s):", "Upper limit that diffusion puts on the rate", spin, "diffusionRateConstEarly")
         row += 1
 
         # Dissolved units
@@ -324,7 +309,7 @@ class KineticModelEditor(Gtk.Box):
             return None
 
         # Rate constant fields displayed in μmol/m²/s, need to convert back to mol/m²/s
-        rate_const_fields = {'dissolutionRateConst', 'diffusionRateConstEarly', 'diffusionRateConstLate'}
+        rate_const_fields = {'dissolutionRateConst', 'diffusionRateConstEarly'}
 
         params = {'type': self.kinetic_type}
         for key, spin in self.param_widgets.items():
@@ -347,7 +332,7 @@ class KineticModelEditor(Gtk.Box):
             params: Dictionary with kinetic parameters
         """
         # Rate constant fields stored in mol/m²/s, displayed in μmol/m²/s
-        rate_const_fields = {'dissolutionRateConst', 'diffusionRateConstEarly', 'diffusionRateConstLate'}
+        rate_const_fields = {'dissolutionRateConst', 'diffusionRateConstEarly'}
 
         for key, value in params.items():
             if key in self.param_widgets:
@@ -645,12 +630,6 @@ class KineticModelEditorDialog(Gtk.Dialog):
         self._add_param_row(grid, row, "Diss. rate (μmol/m²/s):", "Dissolution rate constant",
                            self._create_spin_button(defaults.dissolutionRateConst * 1e6, 0, 1000, 0.1, 4), "dissolutionRateConst")
         row += 1
-        self._add_param_row(grid, row, "Diff. early (μmol/m²/s):", "Early diffusion rate constant",
-                           self._create_spin_button(defaults.diffusionRateConstEarly * 1e6, 0, 1000, 0.1, 4), "diffusionRateConstEarly")
-        row += 1
-        self._add_param_row(grid, row, "Diff. late (μmol/m²/s):", "Late diffusion rate constant",
-                           self._create_spin_button(defaults.diffusionRateConstLate * 1e6, 0, 1000, 0.1, 4), "diffusionRateConstLate")
-        row += 1
         self._add_param_row(grid, row, "Diss. units:", "Number of DC units per dissolution event",
                            self._create_spin_button(defaults.dissolvedUnits, 1, 20, 1, 0), "dissolvedUnits")
         row += 1
@@ -676,11 +655,8 @@ class KineticModelEditorDialog(Gtk.Dialog):
         self._add_param_row(grid, row, "Diss. rate (μmol/m²/s):", "Dissolution rate constant",
                            self._create_spin_button(defaults.dissolutionRateConst * 1e6, 0, 1000, 0.0001, 6), "dissolutionRateConst")
         row += 1
-        self._add_param_row(grid, row, "Diff. early (μmol/m²/s):", "Early diffusion rate constant",
+        self._add_param_row(grid, row, "Diff. limit (μmol/m²/s):", "Upper limit that diffusion puts on the rate",
                            self._create_spin_button(defaults.diffusionRateConstEarly * 1e6, 0, 1000, 0.0001, 6), "diffusionRateConstEarly")
-        row += 1
-        self._add_param_row(grid, row, "Diff. late (μmol/m²/s):", "Late diffusion rate constant",
-                           self._create_spin_button(defaults.diffusionRateConstLate * 1e6, 0, 1000, 0.0001, 6), "diffusionRateConstLate")
         row += 1
         self._add_param_row(grid, row, "Diss. units:", "Number of DC units per dissolution event",
                            self._create_spin_button(defaults.dissolvedUnits, 1, 20, 1, 0), "dissolvedUnits")
@@ -709,7 +685,7 @@ class KineticModelEditorDialog(Gtk.Dialog):
     def _set_parameters(self, params: Dict[str, Any]) -> None:
         """Set parameter values from a dictionary."""
         # Rate constant fields stored in mol/m²/s, displayed in μmol/m²/s
-        rate_const_fields = {'dissolutionRateConst', 'diffusionRateConstEarly', 'diffusionRateConstLate'}
+        rate_const_fields = {'dissolutionRateConst', 'diffusionRateConstEarly'}
 
         for key, value in params.items():
             if key in self.param_widgets:
@@ -742,7 +718,7 @@ class KineticModelEditorDialog(Gtk.Dialog):
             return None
 
         # Rate constant fields displayed in μmol/m²/s, need to convert back to mol/m²/s
-        rate_const_fields = {'dissolutionRateConst', 'diffusionRateConstEarly', 'diffusionRateConstLate'}
+        rate_const_fields = {'dissolutionRateConst', 'diffusionRateConstEarly'}
 
         params = {'type': self.current_kinetic_type}
         for key, spin in self.param_widgets.items():

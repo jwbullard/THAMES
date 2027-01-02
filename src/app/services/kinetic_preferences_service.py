@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Dict, Optional, Any, List
 
 from app.models.kinetic_parameters import (
+    drop_unused,
     ParrotKillohKinetics,
     StandardKinetics,
     PozzolanicKinetics,
@@ -41,6 +42,7 @@ def same_kinetics(a: Dict[str, Any], b: Dict[str, Any],
     """
     if a.get('type') != b.get('type'):
         return False
+    a, b = drop_unused(a), drop_unused(b)
     for key in (set(a) | set(b)) - {'type'}:
         if key not in a or key not in b:
             return False
@@ -203,8 +205,7 @@ class KineticPreferencesService:
         """
         from app.services.kinetic_defaults_service import get_kinetic_defaults_service
         defaults = get_kinetic_defaults_service()
-        rates = ('dissolutionRateConst', 'diffusionRateConstEarly',
-                 'diffusionRateConstLate')
+        rates = ('dissolutionRateConst', 'diffusionRateConstEarly')
 
         changed = []
         for phase, params in used.items():
@@ -221,7 +222,7 @@ class KineticPreferencesService:
             unscaled = any(
                 rates[0] in b and rates[0] in params
                 and all(math.isclose(params[r], b[r] * 1e6, rel_tol=1e-3)
-                        for r in rates)
+                        for r in rates if r in b)
                 for b in [builtin] + former)
             then = (defaults_at_run or {}).get(phase)
             if then is not None:

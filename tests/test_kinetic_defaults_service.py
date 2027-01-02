@@ -398,8 +398,8 @@ class TestKineticDefaultsService:
         assert "type" in d
         assert d["type"] == "Standard"
         assert "dissolutionRateConst" in d
-        assert "diffusionRateConstEarly" in d
-        assert "diffusionRateConstLate" in d
+        assert "diffusionRateConstEarly" not in d
+        assert "diffusionRateConstLate" not in d
         assert "dissolvedUnits" in d
         assert "siexp" in d
         assert "dfexp" in d

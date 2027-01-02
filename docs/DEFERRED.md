@@ -1159,7 +1159,7 @@ The preceding kinetic-step log shows `Ferrite SI = 6.25e-31` — Ferrite is esse
 - If shell throttling collapses dt or breaks convergence: uncovers a numerical-stability class of issues that would bite any production use.
 
 **Refinements that may be worth landing first** (from the transport-kinetics memory):
-- Wire `TransportCorrection.cc::solveSurfaceConcentration` (the true-SR nonlinear Brent solver) into the SR call site, replacing the linear-rate closed-form `shellCorrectionFactor` for SR phases. Would tighten the throttle in the near-equilibrium regime. **Needed before the shell is used with alite (2026-12-30).** The linear form assumes that the surface reacts at a rate close to k. In a paste (SI 0.0043) alite reacts at 0.6 % of k, so the linear form slows it too much: for a 1 µm shell (D_eff 1e-13 m2/s, C_eq 135 mol/m3) it multiplies the rate by 0.10, while a flux balance with the full rate law gives 0.42, counting 3 Ca per alite. For 5 µm: 0.02 and 0.18. The flux balance must also include the 3 Ca per alite, which the linear form leaves out.
+- **DONE 2027-01-01 (backend 6.0.12):** the shell correction uses each model's full rate law and the number of ions released per mole of solid. For a 1 µm shell on alite the factor is 0.42; the earlier linear form gave 0.10. See docs/SHELL_DIFFUSION.md §3.
 - Set `stoich` to 3 for alite. The Session 57 input left it out, so the default of 1 was used.
 - Consider runtime selection of the limiting DC when multiple DCs are potentially bottlenecking (currently pinned per-phase in config).
 
@@ -2726,7 +2726,8 @@ Original entry below.
 **What the code does** (`PozzolanicModel.cc` ~l.245-398). rate = min(dissrate, diffrate):
 - `dissrate = (k_diss + Langmuir terms for Ca, Na, K) x a_OH^ohexp x area x a_w^2 x (1 - LOI) x SiO2 x (1 - Omega)`. The Ca/Na/K terms (k = 0.00144 / 0.002286 / 0.002016 mol m-2 h-1, "from Dove and Crerar", Ca's "a guess") are for quartz near neutral pH and, at pH 13, are ~10^3 x the user's constant, so scaling `dissolutionRateConst` by 30x changed nothing.
 - `diffrate = k_diff x (1 - Omega^(1/n)) / 1 um` (a `@todo` doubts its units): mol per 100 g of ALL solid per hour, with no area and no dependence on remaining glass, i.e. zero-order. The glass loses a fixed number of moles per hour until gone, so the reacted fraction is linear in time and scales inversely with replacement level.
-- Inputs are per second, converted with S_PER_H at `KineticController.cc:518, 529`.
+- Inputs are per second, converted to per hour when they are read (`KineticController::parseKineticDataForPozzolanic`).
+- **2027-01-01 (backend 6.0.12):** `diffusionRateConstLate` was never used and is gone. `diffusionRateConstEarly` was never used by the Standard model and is gone there. It stays in the Pozzolanic model, labeled "Diff. limit" in the editors, because it is the only thing that slows the glass: without it, CA2S(am) and CAS2(am) are 95 and 93 % reacted in 1 day. Delete it with the proper fix below.
 
 **Provisional fix (alpha-4.6 candidate, UI defaults only).** `diffusionRateConstEarly/Late` for CA2S(am), CAS2(am), CAS(am): 8.33e-7 -> 2.0e-9 (factor ~0.0024), calibrated on 20 % ClassF-FlyAsh, w/b 0.446, saturated, 25 C, with the Stage 0 + w/c-fixed backend: glass reacted 0.6 % (1 d), 3.9 % (7 d), 7.9 % (14 d), 15.8 % (28 d); CAS2(am) 11.7 %, CA2S(am) 24.1 % at 28 d; portlandite 0.085 vs 0.139 plain (0.111 by dilution alone); hydrogarnet 3 % (was 11 %); clinker DOR unchanged. Valid only near this replacement level; linear in time.
 
@@ -3090,3 +3091,25 @@ Clinker MgO is released into the Periclase component (`impurityDCID_[2]` in `Kin
 **Proposed fix.** Keep newest first and show the creation date beside each name, for example `HY-w32LS-610    2026-12-30 10:08`. Alternative: alphabetical, to match the microstructure list. Take the date from the database, since copying an operation folder can change file times; use the file time for an operation with no database record.
 
 **Fix at the same time.** If the operations folder does not exist, the function returns while the selection handler is still blocked, so later choices in the list would do nothing.
+
+---
+
+### Shell diffusion has no effect on glass
+
+**Kind.** Research direction, with the Pozzolanic glass rate law. Found 2027-01-01 (backend 6.0.12).
+
+**Problem.** The shell correction limits the ion's concentration at the surface to C_eq, which it gets from the phase's saturation index as if only that ion could rise. For CA2S(am) the index falls to about 1e-15, so C_eq is up to 1e14 mol/m3 and diffusion never limits the rate. With D_eff 1e-16 m2/s, 1000 times lower than for alite, the glass reacted at almost the same rate as without a shell.
+
+**Proposed fix.** Limit C_eq to the concentration at which portlandite or C-S-H would precipitate under the shell. Not tested. The surface rate of glass also needs fixing first (see "Pozzolanic glass rate law").
+
+---
+
+### Nine outdated UI tests fail on `main`
+
+**Kind.** Release hygiene (alpha.5). Found 2027-01-01, in addition to the 3 already known in `tests/test_hydration_products_service.py`.
+
+- `tests/test_kinetic_defaults_service.py`: 4 tests (hemihydrate and sulfate names)
+- `tests/test_hydration_integration.py`: 4 tests
+- `tests/test_simparams_service.py`: `test_thamesname_mapping`
+
+They fail the same way before and after backend 6.0.12. Check each one: it may be outdated, or it may show a real fault.

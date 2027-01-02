@@ -17,8 +17,7 @@ from app.services.kinetic_preferences_service import get_kinetic_preferences_ser
 
 RATE_CONSTANTS = {
     'dissolutionRateConst': 'dissolution rate',
-    'diffusionRateConstEarly': 'early diffusion rate',
-    'diffusionRateConstLate': 'late diffusion rate',
+    'diffusionRateConstEarly': 'diffusion limit',
 }
 
 

@@ -88,6 +88,10 @@ THAMES 1.0.0-alpha.5 - Release Notes
 
   31. **Saturating Rate model: rates are no longer 3600 times too low (backend 6.0.11).** The rate constant is given per second but was used per hour. No phase uses this model by default, so ordinary runs do not change. The optional shell-diffusion and JMAK growth settings also had unit errors, now fixed.
 
+  32. **Shell diffusion now uses each phase's full rate law (backend 6.0.12).** The optional setting that slows a phase as products cover it assumed a simple rate law, and slowed alite about four times too much under a shell 1 μm thick. No phase uses this setting by default, so ordinary runs do not change.
+
+  33. **Unused diffusion rate constants are gone from the kinetics editors.** "Diff. late" was never used by any Standard or Pozzolanic phase, and "Diff. early" was never used by Standard phases. Results do not change. In the Pozzolanic model, "Diff. early" does limit the rate and is now called "Diff. limit". Earlier runs and saved defaults still load.
+
 ### Known Limitations
 
   1. **Do not use sulfate attack or leaching simulations yet.** The THAMES interface does not offer them, but they can be started from the command line (simulation types 3 and 4). With adaptive time steps, simulated time jumps backward when the attack begins, and the pore solution can contain large amounts of sulfide or oxygen that should not be there. Results after the attack begins are not reliable. The program now prints a warning when one of these simulations starts, and records it in `run_metadata.json`. Ordinary hydration runs are not affected.

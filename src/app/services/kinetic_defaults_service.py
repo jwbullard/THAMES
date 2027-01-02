@@ -94,8 +94,6 @@ class KineticDefaultsService:
     STANDARD_DEFAULTS: Dict[str, StandardKinetics] = {
         "Gypsum": StandardKinetics(
             dissolutionRateConst=1.0e-6,
-            diffusionRateConstEarly=5.0e-6,
-            diffusionRateConstLate=5.0e-6,
             dissolvedUnits=2,
             siexp=1.0,
             dfexp=1.1,
@@ -105,8 +103,6 @@ class KineticDefaultsService:
         ),
         "Bassanite": StandardKinetics(
             dissolutionRateConst=1.5e-6,
-            diffusionRateConstEarly=5.0e-6,
-            diffusionRateConstLate=5.0e-6,
             dissolvedUnits=2,
             siexp=1.0,
             dfexp=1.1,
@@ -116,8 +112,6 @@ class KineticDefaultsService:
         ),
         "Anhydrite": StandardKinetics(
             dissolutionRateConst=5.0e-7,
-            diffusionRateConstEarly=5.0e-6,
-            diffusionRateConstLate=5.0e-6,
             dissolvedUnits=2,
             siexp=1.0,
             dfexp=1.1,
@@ -136,8 +130,6 @@ class KineticDefaultsService:
     ALKALI_SULFATE_STANDARD: Dict[str, StandardKinetics] = {
         "Arcanite": StandardKinetics(
             dissolutionRateConst=3.0e-6,
-            diffusionRateConstEarly=5.0e-6,
-            diffusionRateConstLate=5.0e-6,
             dissolvedUnits=2,
             siexp=1.0,
             dfexp=1.1,
@@ -147,8 +139,6 @@ class KineticDefaultsService:
         ),
         "Thenardite": StandardKinetics(
             dissolutionRateConst=3.0e-6,
-            diffusionRateConstEarly=5.0e-6,
-            diffusionRateConstLate=5.0e-6,
             dissolvedUnits=2,
             siexp=1.0,
             dfexp=1.1,
@@ -170,7 +160,6 @@ class KineticDefaultsService:
         "Quartz": PozzolanicKinetics(
             dissolutionRateConst=1.4e-11,
             diffusionRateConstEarly=2.8e-12,
-            diffusionRateConstLate=2.8e-12,
             dissolvedUnits=1,
             siexp=1.0,
             dfexp=1.0,
@@ -183,7 +172,6 @@ class KineticDefaultsService:
         "Mullite": PozzolanicKinetics(
             dissolutionRateConst=1.4e-11,
             diffusionRateConstEarly=2.8e-12,
-            diffusionRateConstLate=2.8e-12,
             dissolvedUnits=2,
             siexp=1.0,
             dfexp=1.0,
@@ -198,7 +186,6 @@ class KineticDefaultsService:
         "C2AS(am)": PozzolanicKinetics(
             dissolutionRateConst=1.39e-6,
             diffusionRateConstEarly=2.0e-9,
-            diffusionRateConstLate=2.0e-9,
             dissolvedUnits=7,
             siexp=1.0,
             dfexp=1.0,
@@ -211,7 +198,6 @@ class KineticDefaultsService:
         "CA2S(am)": PozzolanicKinetics(
             dissolutionRateConst=2.8e-7,
             diffusionRateConstEarly=2.0e-9,
-            diffusionRateConstLate=2.0e-9,
             dissolvedUnits=4,
             siexp=1.0,
             dfexp=1.0,
@@ -238,7 +224,6 @@ class KineticDefaultsService:
         "CAS2(am)": PozzolanicKinetics(
             dissolutionRateConst=2.8e-7,
             diffusionRateConstEarly=2.0e-9,
-            diffusionRateConstLate=2.0e-9,
             dissolvedUnits=5,
             siexp=1.0,
             dfexp=1.0,
@@ -251,7 +236,6 @@ class KineticDefaultsService:
         "CAS(am)": PozzolanicKinetics(
             dissolutionRateConst=2.8e-7,
             diffusionRateConstEarly=2.0e-9,
-            diffusionRateConstLate=2.0e-9,
             dissolvedUnits=4,
             siexp=1.0,
             dfexp=1.0,
@@ -264,7 +248,6 @@ class KineticDefaultsService:
         "K6A2S(am)": PozzolanicKinetics(
             dissolutionRateConst=8.3e-7,
             diffusionRateConstEarly=2.0e-9,
-            diffusionRateConstLate=2.0e-9,
             dissolvedUnits=9,
             siexp=1.0,
             dfexp=1.0,
@@ -279,7 +262,6 @@ class KineticDefaultsService:
         "Sfume": PozzolanicKinetics(
             dissolutionRateConst=1.0e-9,
             diffusionRateConstEarly=1.0e-9,
-            diffusionRateConstLate=1.0e-9,
             dissolvedUnits=1,
             siexp=1.0,
             dfexp=1.0,
@@ -294,7 +276,6 @@ class KineticDefaultsService:
         "Silica-amorph": PozzolanicKinetics(
             dissolutionRateConst=1.0e-9,
             diffusionRateConstEarly=1.0e-9,
-            diffusionRateConstLate=1.0e-9,
             dissolvedUnits=1,
             siexp=1.0,
             dfexp=1.0,
@@ -316,7 +297,6 @@ class KineticDefaultsService:
         "Aggregate": PozzolanicKinetics(
             dissolutionRateConst=1.0e-12,
             diffusionRateConstEarly=1.0e-12,
-            diffusionRateConstLate=1.0e-12,
             dissolvedUnits=1,
             siexp=1.0,
             dfexp=1.0,
@@ -749,8 +729,7 @@ class KineticDefaultsService:
         }.get(phase_name)
         if old_glass_rate is not None:
             former.append(dict(self.get_builtin_params(phase_name),
-                               diffusionRateConstEarly=old_glass_rate,
-                               diffusionRateConstLate=old_glass_rate))
+                               diffusionRateConstEarly=old_glass_rate))
         if phase_name in ("CAS(am)", "CAS2(am)"):
             former.append({'type': 'Thermodynamic'})  # until alpha-4.5
         return former
@@ -792,8 +771,6 @@ class KineticDefaultsService:
             elif kinetic_type == 'Standard':
                 return StandardKinetics(
                     dissolutionRateConst=user_default.get('dissolutionRateConst', 1.0e-6),
-                    diffusionRateConstEarly=user_default.get('diffusionRateConstEarly', 5.0e-6),
-                    diffusionRateConstLate=user_default.get('diffusionRateConstLate', 5.0e-6),
                     dissolvedUnits=user_default.get('dissolvedUnits', 2),
                     siexp=user_default.get('siexp', 1.0),
                     dfexp=user_default.get('dfexp', 1.1),
@@ -805,7 +782,6 @@ class KineticDefaultsService:
                 return PozzolanicKinetics(
                     dissolutionRateConst=user_default.get('dissolutionRateConst', 1.4e-11),
                     diffusionRateConstEarly=user_default.get('diffusionRateConstEarly', 2.8e-12),
-                    diffusionRateConstLate=user_default.get('diffusionRateConstLate', 2.8e-12),
                     dissolvedUnits=user_default.get('dissolvedUnits', 1),
                     siexp=user_default.get('siexp', 1.0),
                     dfexp=user_default.get('dfexp', 1.0),

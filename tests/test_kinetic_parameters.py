@@ -189,8 +189,6 @@ class TestStandardKinetics:
         """Test creating instance with valid parameters."""
         sk = StandardKinetics(
             dissolutionRateConst=1.0e-6,
-            diffusionRateConstEarly=5.0e-6,
-            diffusionRateConstLate=5.0e-6,
             dissolvedUnits=2,
             siexp=1.0,
             dfexp=1.1,
@@ -207,8 +205,6 @@ class TestStandardKinetics:
         with pytest.raises(ValueError, match="dissolutionRateConst must be non-negative"):
             StandardKinetics(
                 dissolutionRateConst=-1.0e-6,
-                diffusionRateConstEarly=5.0e-6,
-                diffusionRateConstLate=5.0e-6,
                 dissolvedUnits=2,
                 siexp=1.0,
                 dfexp=1.1,
@@ -221,8 +217,6 @@ class TestStandardKinetics:
         with pytest.raises(ValueError, match="dissolvedUnits must be at least 1"):
             StandardKinetics(
                 dissolutionRateConst=1.0e-6,
-                diffusionRateConstEarly=5.0e-6,
-                diffusionRateConstLate=5.0e-6,
                 dissolvedUnits=0,
                 siexp=1.0,
                 dfexp=1.1,
@@ -234,8 +228,6 @@ class TestStandardKinetics:
         """Test conversion to dictionary."""
         sk = StandardKinetics(
             dissolutionRateConst=1.0e-6,
-            diffusionRateConstEarly=5.0e-6,
-            diffusionRateConstLate=5.0e-6,
             dissolvedUnits=2,
             siexp=1.0,
             dfexp=1.1,
@@ -253,8 +245,6 @@ class TestStandardKinetics:
         d = {
             "type": "Standard",
             "dissolutionRateConst": 1.0e-6,
-            "diffusionRateConstEarly": 5.0e-6,
-            "diffusionRateConstLate": 5.0e-6,
             "dissolvedUnits": 2,
             "siexp": 1.0,
             "dfexp": 1.1,
@@ -274,7 +264,6 @@ class TestPozzolanicKinetics:
         pk = PozzolanicKinetics(
             dissolutionRateConst=1.4e-11,
             diffusionRateConstEarly=2.8e-12,
-            diffusionRateConstLate=2.8e-12,
             dissolvedUnits=1,
             siexp=1.0,
             dfexp=1.0,
@@ -294,7 +283,6 @@ class TestPozzolanicKinetics:
             PozzolanicKinetics(
                 dissolutionRateConst=1.4e-11,
                 diffusionRateConstEarly=2.8e-12,
-                diffusionRateConstLate=2.8e-12,
                 dissolvedUnits=1,
                 siexp=1.0,
                 dfexp=1.0,
@@ -309,7 +297,6 @@ class TestPozzolanicKinetics:
         pk = PozzolanicKinetics(
             dissolutionRateConst=1.4e-11,
             diffusionRateConstEarly=2.8e-12,
-            diffusionRateConstLate=2.8e-12,
             dissolvedUnits=1,
             siexp=1.0,
             dfexp=1.0,
@@ -330,7 +317,6 @@ class TestPozzolanicKinetics:
             "type": "Pozzolanic",
             "dissolutionRateConst": 1.4e-11,
             "diffusionRateConstEarly": 2.8e-12,
-            "diffusionRateConstLate": 2.8e-12,
             "dissolvedUnits": 1,
             "siexp": 1.0,
             "dfexp": 1.0,
@@ -370,8 +356,6 @@ class TestKineticsFromDict:
         d = {
             "type": "Standard",
             "dissolutionRateConst": 1.0e-6,
-            "diffusionRateConstEarly": 5.0e-6,
-            "diffusionRateConstLate": 5.0e-6,
             "dissolvedUnits": 2,
             "siexp": 1.0,
             "dfexp": 1.1,
@@ -388,7 +372,6 @@ class TestKineticsFromDict:
             "type": "Pozzolanic",
             "dissolutionRateConst": 1.4e-11,
             "diffusionRateConstEarly": 2.8e-12,
-            "diffusionRateConstLate": 2.8e-12,
             "dissolvedUnits": 1,
             "siexp": 1.0,
             "dfexp": 1.0,
@@ -429,8 +412,6 @@ class TestGetKineticTypeName:
         """Test type name for StandardKinetics."""
         sk = StandardKinetics(
             dissolutionRateConst=1.0e-6,
-            diffusionRateConstEarly=5.0e-6,
-            diffusionRateConstLate=5.0e-6,
             dissolvedUnits=2,
             siexp=1.0,
             dfexp=1.1,
@@ -444,7 +425,6 @@ class TestGetKineticTypeName:
         pk = PozzolanicKinetics(
             dissolutionRateConst=1.4e-11,
             diffusionRateConstEarly=2.8e-12,
-            diffusionRateConstLate=2.8e-12,
             dissolvedUnits=1,
             siexp=1.0,
             dfexp=1.0,

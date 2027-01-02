@@ -24,6 +24,17 @@ from typing import Optional, Dict, Any, Union
 import json
 
 
+def drop_unused(data: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Remove rate constants that were saved through alpha-4.7 but never used: the
+    late diffusion constant, and the early one in the Standard model.
+    """
+    unused = {'diffusionRateConstLate'}
+    if data.get('type') == 'Standard':
+        unused.add('diffusionRateConstEarly')
+    return {k: v for k, v in data.items() if k not in unused}
+
+
 @dataclass
 class ParrotKillohKinetics:
     """
@@ -141,13 +152,10 @@ class StandardKinetics:
 
     This model uses a simpler dissolution mechanism based on:
     - Surface dissolution rate
-    - Diffusion through product layer
     - Saturation index effects
 
     Attributes:
         dissolutionRateConst: Dissolution rate constant (mol/m2/s)
-        diffusionRateConstEarly: Early-age diffusion rate constant
-        diffusionRateConstLate: Late-age diffusion rate constant
         dissolvedUnits: Number of DC units per dissolution event
         siexp: Saturation index exponent
         dfexp: Driving force exponent
@@ -156,8 +164,6 @@ class StandardKinetics:
         loi: Loss on ignition (mass fraction)
     """
     dissolutionRateConst: float
-    diffusionRateConstEarly: float
-    diffusionRateConstLate: float
     dissolvedUnits: int
     siexp: float
     dfexp: float
@@ -173,10 +179,6 @@ class StandardKinetics:
         """Validate that parameters are within reasonable bounds."""
         if self.dissolutionRateConst < 0:
             raise ValueError(f"dissolutionRateConst must be non-negative, got {self.dissolutionRateConst}")
-        if self.diffusionRateConstEarly < 0:
-            raise ValueError(f"diffusionRateConstEarly must be non-negative, got {self.diffusionRateConstEarly}")
-        if self.diffusionRateConstLate < 0:
-            raise ValueError(f"diffusionRateConstLate must be non-negative, got {self.diffusionRateConstLate}")
         if self.dissolvedUnits < 1:
             raise ValueError(f"dissolvedUnits must be at least 1, got {self.dissolvedUnits}")
         if self.activationEnergy < 0:
@@ -194,8 +196,6 @@ class StandardKinetics:
         return {
             "type": "Standard",
             "dissolutionRateConst": self.dissolutionRateConst,
-            "diffusionRateConstEarly": self.diffusionRateConstEarly,
-            "diffusionRateConstLate": self.diffusionRateConstLate,
             "dissolvedUnits": self.dissolvedUnits,
             "siexp": self.siexp,
             "dfexp": self.dfexp,
@@ -219,8 +219,7 @@ class StandardKinetics:
         Returns:
             StandardKinetics instance
         """
-        # Remove 'type' field if present
-        params = {k: v for k, v in data.items() if k != 'type'}
+        params = {k: v for k, v in drop_unused(data).items() if k != 'type'}
         return cls(**params)
 
     def with_override(self, override: Dict[str, Any]) -> 'StandardKinetics':
@@ -234,7 +233,8 @@ class StandardKinetics:
             New StandardKinetics instance with overridden values
         """
         current = asdict(self)
-        # Filter out 'type' field if present (it's not a constructor parameter)
+        # An older run may have rate constants that are no longer used
+        override = drop_unused({**override, 'type': 'Standard'})
         filtered_override = {k: v for k, v in override.items() if k != 'type'}
         current.update(filtered_override)
         return StandardKinetics(**current)
@@ -252,8 +252,7 @@ class PozzolanicKinetics:
 
     Attributes:
         dissolutionRateConst: Dissolution rate constant (mol/m2/s)
-        diffusionRateConstEarly: Early-age diffusion rate constant
-        diffusionRateConstLate: Late-age diffusion rate constant
+        diffusionRateConstEarly: Upper limit that diffusion puts on the rate (mol/m2/s)
         dissolvedUnits: Number of DC units per dissolution event
         siexp: Saturation index exponent
         dfexp: Driving force exponent
@@ -265,7 +264,6 @@ class PozzolanicKinetics:
     """
     dissolutionRateConst: float
     diffusionRateConstEarly: float
-    diffusionRateConstLate: float
     dissolvedUnits: int
     siexp: float
     dfexp: float
@@ -285,8 +283,6 @@ class PozzolanicKinetics:
             raise ValueError(f"dissolutionRateConst must be non-negative, got {self.dissolutionRateConst}")
         if self.diffusionRateConstEarly < 0:
             raise ValueError(f"diffusionRateConstEarly must be non-negative, got {self.diffusionRateConstEarly}")
-        if self.diffusionRateConstLate < 0:
-            raise ValueError(f"diffusionRateConstLate must be non-negative, got {self.diffusionRateConstLate}")
         if self.dissolvedUnits < 1:
             raise ValueError(f"dissolvedUnits must be at least 1, got {self.dissolvedUnits}")
         if self.activationEnergy < 0:
@@ -307,7 +303,6 @@ class PozzolanicKinetics:
             "type": "Pozzolanic",
             "dissolutionRateConst": self.dissolutionRateConst,
             "diffusionRateConstEarly": self.diffusionRateConstEarly,
-            "diffusionRateConstLate": self.diffusionRateConstLate,
             "dissolvedUnits": self.dissolvedUnits,
             "siexp": self.siexp,
             "dfexp": self.dfexp,
@@ -333,8 +328,7 @@ class PozzolanicKinetics:
         Returns:
             PozzolanicKinetics instance
         """
-        # Remove 'type' field if present
-        params = {k: v for k, v in data.items() if k != 'type'}
+        params = {k: v for k, v in drop_unused(data).items() if k != 'type'}
         return cls(**params)
 
     def with_override(self, override: Dict[str, Any]) -> 'PozzolanicKinetics':
@@ -348,7 +342,8 @@ class PozzolanicKinetics:
             New PozzolanicKinetics instance with overridden values
         """
         current = asdict(self)
-        # Filter out 'type' field if present (it's not a constructor parameter)
+        # An older run may have rate constants that are no longer used
+        override = drop_unused({**override, 'type': 'Pozzolanic'})
         filtered_override = {k: v for k, v in override.items() if k != 'type'}
         current.update(filtered_override)
         return PozzolanicKinetics(**current)

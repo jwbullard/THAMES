@@ -336,12 +336,6 @@ class PhaseConfigurationDialog(Gtk.Dialog):
         self._add_kinetic_row(grid, row, "Diss. rate (μmol/m²/s):", "Dissolution rate constant",
                               self._create_spin_button(defaults.dissolutionRateConst * 1e6, 0, 1000, 0.1, 4), "dissolutionRateConst")
         row += 1
-        self._add_kinetic_row(grid, row, "Diff. early (μmol/m²/s):", "Early diffusion rate constant",
-                              self._create_spin_button(defaults.diffusionRateConstEarly * 1e6, 0, 1000, 0.1, 4), "diffusionRateConstEarly")
-        row += 1
-        self._add_kinetic_row(grid, row, "Diff. late (μmol/m²/s):", "Late diffusion rate constant",
-                              self._create_spin_button(defaults.diffusionRateConstLate * 1e6, 0, 1000, 0.1, 4), "diffusionRateConstLate")
-        row += 1
         self._add_kinetic_row(grid, row, "Diss. units:", "Number of DC units per dissolution",
                               self._create_spin_button(defaults.dissolvedUnits, 1, 20, 1, 0), "dissolvedUnits")
         row += 1
@@ -366,11 +360,8 @@ class PhaseConfigurationDialog(Gtk.Dialog):
         self._add_kinetic_row(grid, row, "Diss. rate (μmol/m²/s):", "Dissolution rate constant",
                               self._create_spin_button(defaults.dissolutionRateConst * 1e6, 0, 1000, 0.0001, 6), "dissolutionRateConst")
         row += 1
-        self._add_kinetic_row(grid, row, "Diff. early (μmol/m²/s):", "Early diffusion rate constant",
+        self._add_kinetic_row(grid, row, "Diff. limit (μmol/m²/s):", "Upper limit that diffusion puts on the rate",
                               self._create_spin_button(defaults.diffusionRateConstEarly * 1e6, 0, 1000, 0.0001, 6), "diffusionRateConstEarly")
-        row += 1
-        self._add_kinetic_row(grid, row, "Diff. late (μmol/m²/s):", "Late diffusion rate constant",
-                              self._create_spin_button(defaults.diffusionRateConstLate * 1e6, 0, 1000, 0.0001, 6), "diffusionRateConstLate")
         row += 1
         self._add_kinetic_row(grid, row, "Diss. units:", "Number of DC units per dissolution",
                               self._create_spin_button(defaults.dissolvedUnits, 1, 20, 1, 0), "dissolvedUnits")
@@ -398,7 +389,7 @@ class PhaseConfigurationDialog(Gtk.Dialog):
 
     def _set_kinetic_parameters(self, params: Dict[str, Any]) -> None:
         """Set kinetic parameter values from a dictionary."""
-        rate_const_fields = {'dissolutionRateConst', 'diffusionRateConstEarly', 'diffusionRateConstLate'}
+        rate_const_fields = {'dissolutionRateConst', 'diffusionRateConstEarly'}
 
         for key, value in params.items():
             if key in self.kinetic_widgets:
@@ -418,7 +409,7 @@ class PhaseConfigurationDialog(Gtk.Dialog):
         if self.current_kinetic_type == "Thermodynamic":
             return None
 
-        rate_const_fields = {'dissolutionRateConst', 'diffusionRateConstEarly', 'diffusionRateConstLate'}
+        rate_const_fields = {'dissolutionRateConst', 'diffusionRateConstEarly'}
 
         params = {'type': self.current_kinetic_type}
         for key, spin in self.kinetic_widgets.items():
