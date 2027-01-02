@@ -141,7 +141,9 @@ class HydrationProductSelectorWidget(Gtk.Box):
 
         # Clear selection button
         clear_btn = Gtk.Button(label="Clear All")
-        clear_btn.set_tooltip_text("Deselect all products")
+        clear_btn.set_tooltip_text(
+            "Uncheck all products. Phases in the starting microstructure "
+            "stay checked.")
         clear_btn.connect('clicked', self._on_clear_all_clicked)
         search_box.pack_start(clear_btn, False, False, 0)
 
@@ -252,8 +254,16 @@ class HydrationProductSelectorWidget(Gtk.Box):
         self.treeview.get_selection().connect('changed', self._on_selection_changed)
 
     def _populate_product_tree(self):
-        """Populate the tree with phases grouped by category."""
+        """Fill the tree with the phases that match the filter, by category."""
         self.store.clear()
+        search_text = self.search_entry.get_text().lower().strip()
+
+        def matches(gems_name):
+            data = self.service.get_product_data(gems_name)
+            texts = [gems_name]
+            if data:
+                texts += [data.display_name, data.description]
+            return any(search_text in text.lower() for text in texts)
 
         # Get products by category
         products_by_category = self.service.get_products_by_category()
@@ -262,9 +272,10 @@ class HydrationProductSelectorWidget(Gtk.Box):
         self.category_iters = {}  # Store category row iters for filtering
 
         # First, add microstructure phases if any (always at top)
-        if self.microstructure_phases:
+        micro_phases = sorted(filter(matches, self.microstructure_phases))
+        if micro_phases:
             micro_iter = self.store.append(None, [
-                False,  # category not selectable
+                True,   # always selected, like the phases below it
                 "",     # no gems_name
                 "Microstructure Phases",  # category name
                 "",     # no category column for parent
@@ -272,11 +283,11 @@ class HydrationProductSelectorWidget(Gtk.Box):
                 False,  # no csh data
                 False,  # not suggested
                 "",     # no kinetic type for category
-                False,  # not from microstructure (it's a category row)
+                True,   # locked, like the phases below it
             ])
             self.category_iters['microstructure'] = micro_iter
 
-            for gems_name in sorted(self.microstructure_phases):
+            for gems_name in micro_phases:
                 kinetic_type = self._display_kinetic_type(gems_name)
                 has_csh = self.service.has_special_csh_data(gems_name)
 
@@ -315,13 +326,11 @@ class HydrationProductSelectorWidget(Gtk.Box):
             if category not in products_by_category:
                 continue
 
-            products = products_by_category[category]
+            # Microstructure phases are already listed at the top
+            products = [p for p in products_by_category[category]
+                        if p not in self.microstructure_phases and matches(p)]
             if not products:
-                continue
-
-            # Skip category if all its products are already microstructure phases
-            non_micro_products = [p for p in products if p not in self.microstructure_phases]
-            if not non_micro_products:
+                # Nothing to show in this category
                 continue
 
             # Add category row (parent)
@@ -340,10 +349,6 @@ class HydrationProductSelectorWidget(Gtk.Box):
 
             # Add products as children
             for gems_name in sorted(products):
-                # Skip if already in microstructure phases
-                if gems_name in self.microstructure_phases:
-                    continue
-
                 data = self.service.get_product_data(gems_name)
                 if data:
                     is_suggested = gems_name in suggested
@@ -367,10 +372,9 @@ class HydrationProductSelectorWidget(Gtk.Box):
 
     def _checkbox_cell_data_func(self, column, cell, model, iter, data):
         """Make checkbox insensitive for microstructure phases (can't be deselected)."""
-        gems_name = model.get_value(iter, 1)
-        is_from_micro = model.get_value(iter, 8) if gems_name else False
+        is_from_micro = model.get_value(iter, 8)
 
-        # Microstructure phases can't be deselected
+        # Microstructure phases and their heading can't be deselected
         cell.set_property('activatable', not is_from_micro)
         # Dim the checkbox for microstructure phases to indicate it's locked
         if is_from_micro:
@@ -429,15 +433,14 @@ class HydrationProductSelectorWidget(Gtk.Box):
         iter = self.store.get_iter(path)
         gems_name = self.store.get_value(iter, 1)
 
+        # Don't allow toggling microstructure phases or their heading
+        if self.store.get_value(iter, 8):
+            self.logger.debug("Cannot toggle microstructure phases")
+            return
+
         # Handle category rows (no gems_name) - toggle all children
         if not gems_name:
             self._toggle_category(iter)
-            return
-
-        # Don't allow toggling microstructure phases
-        is_from_micro = self.store.get_value(iter, 8)
-        if is_from_micro:
-            self.logger.debug(f"Cannot toggle microstructure phase: {gems_name}")
             return
 
         # Toggle individual product selection
@@ -655,86 +658,7 @@ class HydrationProductSelectorWidget(Gtk.Box):
 
     def _on_search_changed(self, entry):
         """Handle search/filter text change."""
-        search_text = entry.get_text().lower().strip()
-
-        if not search_text:
-            # Show all and expand
-            self._populate_product_tree()
-            # Re-apply selections
-            self._apply_selections_to_store()
-            return
-
-        # Filter products
-        self.store.clear()
-        products_by_category = self.service.get_products_by_category()
-        suggested = set(self.service.get_default_products_for_cement_type(self.cement_type))
-
-        category_order = [
-            ProductCategory.CALCIUM_SILICATE_HYDRATE,
-            ProductCategory.CALCIUM_HYDROXIDE,
-            ProductCategory.AFT,
-            ProductCategory.AFM,
-            ProductCategory.CARBONATE_AFM,
-            ProductCategory.ALUMINATE_HYDRATE,
-            ProductCategory.FERRITE_HYDRATE,
-            ProductCategory.HYDROTALCITE,
-            ProductCategory.ZEOLITE,
-            ProductCategory.OTHER,
-        ]
-
-        for category in category_order:
-            if category not in products_by_category:
-                continue
-
-            # Filter products in this category
-            matching_products = []
-            for gems_name in products_by_category[category]:
-                data = self.service.get_product_data(gems_name)
-                if data:
-                    # Search in gems_name, display_name, and description
-                    if (search_text in gems_name.lower() or
-                        search_text in data.display_name.lower() or
-                        search_text in data.description.lower()):
-                        matching_products.append(gems_name)
-
-            if not matching_products:
-                continue
-
-            # Add category
-            category_iter = self.store.append(None, [
-                False, "", category.value, "", "", False, False, "", False
-            ])
-
-            # Add matching products
-            for gems_name in sorted(matching_products):
-                data = self.service.get_product_data(gems_name)
-                is_suggested = gems_name in suggested
-                has_csh = self.service.has_special_csh_data(gems_name)
-                kinetic_type = self._display_kinetic_type(gems_name)
-
-                self.store.append(category_iter, [
-                    gems_name in self.selected_products,
-                    gems_name,
-                    data.display_name,
-                    category.value,
-                    data.description,
-                    has_csh,
-                    is_suggested,
-                    kinetic_type,
-                    False,  # not from microstructure
-                ])
-
-        self.treeview.expand_all()
-
-    def _apply_selections_to_store(self):
-        """Apply current selections to the store after repopulating."""
-
-        def apply_to_iter(model, path, iter, data):
-            gems_name = model.get_value(iter, 1)
-            if gems_name and gems_name in self.selected_products:
-                model.set_value(iter, 0, True)
-
-        self.store.foreach(apply_to_iter, None)
+        self._populate_product_tree()
 
     def _on_select_suggested_clicked(self, button):
         """Go back to the default products for the current cement type."""
@@ -758,18 +682,8 @@ class HydrationProductSelectorWidget(Gtk.Box):
         self.emit('selection-changed')
 
     def _on_clear_all_clicked(self, button):
-        """Clear all selections."""
-        self.selected_products.clear()
-
-        # Update store
-
-        def clear_selections(model, path, iter, data):
-            model.set_value(iter, 0, False)
-
-        self.store.foreach(clear_selections, None)
-
-        self._update_count_label()
-        self.emit('selection-changed')
+        """Uncheck all products; microstructure phases stay checked."""
+        self._change_selection(set())
         self.logger.info("Cleared all product selections")
 
     def _on_configure_affinity_clicked(self, button):
@@ -838,7 +752,6 @@ class HydrationProductSelectorWidget(Gtk.Box):
 
         # Re-populate and apply
         self._populate_product_tree()
-        self._apply_selections_to_store()
         self._update_count_label()
 
     def get_product_configuration(self, gems_name: str) -> Optional[Dict[str, Any]]:
@@ -969,7 +882,6 @@ class HydrationProductSelectorWidget(Gtk.Box):
 
         # Re-populate tree to show microstructure phases section
         self._populate_product_tree()
-        self._apply_selections_to_store()
         self._update_count_label()
 
         self.logger.info(f"Set {len(phases)} microstructure phases")
@@ -995,7 +907,6 @@ class HydrationProductSelectorWidget(Gtk.Box):
         """Clear all microstructure phases."""
         self.microstructure_phases.clear()
         self._populate_product_tree()
-        self._apply_selections_to_store()
         self._update_count_label()
 
     # =========================================================================
@@ -1016,7 +927,6 @@ class HydrationProductSelectorWidget(Gtk.Box):
         self.kinetic_configurations = {
             name: dict(params) for name, params in kinetics.items()}
         self._populate_product_tree()
-        self._apply_selections_to_store()
         self._update_count_label()
 
     def get_kinetic_configuration(self, gems_name: str) -> Optional[Dict[str, Any]]:
