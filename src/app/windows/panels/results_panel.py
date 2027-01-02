@@ -402,8 +402,7 @@ class ResultsPanel(Gtk.Box):
                 button_col += 1
 
             # Strain Energy 3D Visualization button
-            has_strain_energy = self._has_strain_energy(operation)
-            if has_strain_energy:
+            if self._find_strain_energy_file(operation):
                 self.strain_energy_button = Gtk.Button()
                 self.strain_energy_button.set_size_request(200, 60)
 
@@ -1074,44 +1073,9 @@ class ResultsPanel(Gtk.Box):
             # Import here to avoid circular imports - use PyVista-based viewer
             from app.windows.dialogs.pyvista_strain_viewer import PyVistaStrainViewer
 
-            # Find the strain energy .img file using the same logic as detection
-            operation_dir = self._get_operation_output_dir(self.selected_operation)
-            if not operation_dir:
-                raise Exception("Operation output directory not found")
-
-            operation_dir_path = Path(operation_dir)
-            strain_energy_file = None
-
-            # Check for energy.img in Result/ subdirectory (THAMES format)
-            test_file = operation_dir_path / "Result" / "energy.img"
-            if test_file.exists():
-                strain_energy_file = test_file
-            else:
-                # Look for energy.img file in operation directory (VCCTL format)
-                test_file = operation_dir_path / "energy.img"
-                if test_file.exists():
-                    strain_energy_file = test_file
-                else:
-                    # Fall back to old patterns for backward compatibility
-                    # Pattern 1: {operation_name}.img
-                    test_file = operation_dir_path / f"{self.selected_operation.name}.img"
-                    if test_file.exists():
-                        strain_energy_file = test_file
-                    else:
-                        # Pattern 2: Any Elastic-*.img file in the directory
-                        for img_file in operation_dir_path.glob("Elastic-*.img"):
-                            strain_energy_file = img_file
-                            break
-
-                        # Pattern 3: Check for any .img file that's not newcem.img
-                        if not strain_energy_file:
-                            for img_file in operation_dir_path.glob("*.img"):
-                                if img_file.name != "newcem.img":
-                                    strain_energy_file = img_file
-                                    break
-
+            strain_energy_file = self._find_strain_energy_file(self.selected_operation)
             if not strain_energy_file:
-                raise Exception("No strain energy .img file found in operation directory")
+                raise Exception("No energy.img file found for this operation")
 
             # Create and show the PyVista strain energy viewer dialog
             viewer = PyVistaStrainViewer(
@@ -1181,42 +1145,16 @@ class ResultsPanel(Gtk.Box):
         except Exception:
             return False
 
-    def _has_strain_energy(self, operation) -> bool:
-        """Check if operation has strain energy .img file."""
-        try:
-            operation_dir = self._get_operation_output_dir(operation)
-            if operation_dir:
-                # Look for .img files that match the elastic operation pattern
-                operation_dir_path = Path(operation_dir)
-
-                # Check for energy.img in Result/ subdirectory (THAMES format)
-                thames_energy_file = operation_dir_path / "Result" / "energy.img"
-                if thames_energy_file.exists():
-                    return True
-
-                # Check for energy.img file in operation directory (VCCTL format)
-                energy_file = operation_dir_path / "energy.img"
-                if energy_file.exists():
-                    return True
-
-                # Fall back to old patterns for backward compatibility
-                # Pattern 1: {operation_name}.img
-                strain_energy_file = operation_dir_path / f"{operation.name}.img"
-                if strain_energy_file.exists():
-                    return True
-
-                # Pattern 2: Any Elastic-*.img file in the directory
-                for img_file in operation_dir_path.glob("Elastic-*.img"):
-                    return True
-
-                # Pattern 3: Check for any .img file that's not newcem.img (microstructure)
-                for img_file in operation_dir_path.glob("*.img"):
-                    if img_file.name != "newcem.img":
-                        return True
-
-            return False
-        except Exception:
-            return False
+    def _find_strain_energy_file(self, operation) -> Optional[Path]:
+        """Return the operation's energy.img file, or None if it has none."""
+        operation_dir = self._get_operation_output_dir(operation)
+        if not operation_dir:
+            return None
+        # THAMES writes to the Result folder; VCCTL wrote beside the input files
+        for folder in (Path(operation_dir) / "Result", Path(operation_dir)):
+            if (folder / "energy.img").exists():
+                return folder / "energy.img"
+        return None
 
     def refresh_operations_list(self) -> None:
         """Public method to refresh the operations list (called from Operations panel)."""

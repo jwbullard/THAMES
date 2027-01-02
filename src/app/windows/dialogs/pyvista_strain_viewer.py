@@ -1,58 +1,79 @@
 #!/usr/bin/env python3
 """
-PyVista-based 3D Strain Energy Visualization Dialog
+3D view of the elastic strain energy.
 
-Uses the same PyVista technology as microstructure visualization to display
-3D strain energy data with professional volume rendering, heat maps, and
-interactive 3D capabilities.
+Shows the strain energy density of every voxel, as written to energy.img by an
+elastic moduli calculation, colored from low to high energy. The 3D window and
+its view, zoom and cross-section buttons come from the microstructure viewer.
 """
 
 import gi
 gi.require_version('Gtk', '3.0')
-from gi.repository import Gtk, GObject
+from gi.repository import Gtk, GLib
 
-import numpy as np
-import pyvista as pv
 import logging
-from pathlib import Path
-from typing import Optional, Tuple
-import matplotlib.cm as cm
-from matplotlib.colors import Normalize
+from typing import Optional
 
-# VTK imports for direct rendering
-from vtkmodules.vtkCommonDataModel import vtkImageData, vtkDataObject
-from vtkmodules.vtkCommonCore import vtkLookupTable
-from vtkmodules.vtkFiltersCore import vtkContourFilter, vtkThreshold, vtkGlyph3D
-from vtkmodules.vtkFiltersGeneral import vtkVertexGlyphFilter
+import matplotlib
+import numpy as np
+
+from vtkmodules.vtkCommonCore import vtkLookupTable, vtkPoints
+from vtkmodules.vtkCommonDataModel import vtkPolyData
 from vtkmodules.vtkFiltersSources import vtkCubeSource
-from vtkmodules.vtkRenderingCore import vtkActor, vtkPolyDataMapper
+from vtkmodules.vtkRenderingCore import vtkActor, vtkGlyph3DMapper
 from vtkmodules.util import numpy_support
 
-# Import the existing PyVista viewer as base
 from app.visualization.pyvista_3d_viewer import PyVistaViewer3D
+
+# Before this backend version, energy.img held only one of the shear terms.
+FIRST_CORRECT_BACKEND = (6, 0, 13)
+
+# Each redraw waits this long, so that dragging a slider does not queue up many.
+REDRAW_DELAY_MS = 150
+
+
+class StrainEnergyView(PyVistaViewer3D):
+    """The microstructure viewer's 3D window, drawing strain energy instead of phases."""
+
+    draw = None  # the function that draws the voxels, set by the dialog
+
+    def __init__(self):
+        super().__init__()
+
+        # These controls act on phases, which this view does not have.
+        for name in ("Rendering:", "Measure:", "Phase Data", "Connectivity", "Cleanup Memory"):
+            self._remove_control(self.control_panel, name)
+        self.mode_combo.get_parent().remove(self.mode_combo)
+
+    def _remove_control(self, container, text):
+        """Remove the label or button that shows this text."""
+        for child in container.get_children():
+            if isinstance(child, Gtk.Label):
+                found = child.get_text() == text
+            elif isinstance(child, Gtk.Button):
+                found = child.get_label() == text
+            else:
+                found = False
+            if found:
+                container.remove(child)
+            elif isinstance(child, Gtk.Box):
+                self._remove_control(child, text)
+
+    def _update_visualization(self):
+        """Redraw. The cross-section controls of the base class call this."""
+        if self.draw:
+            self.draw()
 
 
 class PyVistaStrainViewer(Gtk.Dialog):
-    """
-    Dialog for viewing 3D elastic strain energy using PyVista volume rendering.
-
-    Features:
-    - Professional PyVista volume rendering
-    - Multiple visualization modes (volume, isosurface, points)
-    - Interactive 3D navigation
-    - Heat map coloring with adjustable ranges
-    - Cross-sectional views
-    - Export capabilities
-    """
+    """Dialog for viewing the strain energy of an elastic moduli calculation."""
 
     def __init__(self, parent_window, operation_name: str, img_file_path: Optional[str] = None):
         """
-        Initialize the PyVista strain energy viewer dialog.
-
         Args:
             parent_window: Parent window
             operation_name: Name of the elastic operation
-            img_file_path: Path to the energy.img file containing strain energy data
+            img_file_path: Path to the energy.img file
         """
         super().__init__(
             title=f"3D Strain Energy Visualization - {operation_name}",
@@ -61,859 +82,284 @@ class PyVistaStrainViewer(Gtk.Dialog):
             destroy_with_parent=False
         )
 
-        self.logger = logging.getLogger(__name__)
-        self.operation_name = operation_name
-        self.img_file_path = img_file_path
+        self.logger = logging.getLogger('THAMES.StrainEnergyViewer')
 
-        # Data storage
-        self.strain_data = None
-        self.dimensions = None
-        self.voxel_size = (1.0, 1.0, 1.0)  # μm per voxel
+        self.strain_data = None     # energies, indexed [x, y, z]
+        self.percentiles = None     # energy at 0.0, 0.1, ... 100.0 % of the voxels
+        self.voxel_size = 1.0       # micrometers
+        self.backend_version = None
+        self.camera_is_set = False
+        self.redraw_timer = None
 
-        # Visualization settings
-        self.threshold_min = 0.0    # Minimum strain energy threshold (fraction of range)
-        self.threshold_max = 0.5    # Default to show lower half of strain energy range
-        self.colormap_name = 'hot'  # Colormap for strain energy
-        self.rendering_mode = 'volume'  # 'volume', 'isosurface', 'points'
-
-        # Setup dialog
         self.set_default_size(1400, 900)
         self.set_border_width(10)
-
-        # Setup UI
         self._setup_ui()
-
-        # Load data if path provided
-        if self.img_file_path:
-            self._load_strain_data(self.img_file_path)
-
-        # Add close button
         self.add_button("Close", Gtk.ResponseType.CLOSE)
-
+        self.connect('destroy', self._on_destroy)
         self.show_all()
+        # show_all also shows the phase list, which is empty here
+        self.view.phase_control_panel.hide()
+        self.warning_label.hide()
+
+        if img_file_path:
+            self._load_strain_data(img_file_path)
 
     def _setup_ui(self):
-        """Setup the user interface."""
-        content_area = self.get_content_area()
-
-        # Main container
+        """Build the controls on the left and the 3D window on the right."""
         main_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-        content_area.pack_start(main_box, True, True, 0)
+        self.get_content_area().pack_start(main_box, True, True, 0)
 
-        # Left panel - Controls
         controls_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         controls_box.set_size_request(300, -1)
         main_box.pack_start(controls_box, False, False, 0)
 
-        # Visualization settings frame
-        vis_frame = Gtk.Frame(label="Visualization Settings")
-        vis_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        vis_box.set_margin_left(10)
-        vis_box.set_margin_right(10)
-        vis_box.set_margin_top(10)
-        vis_box.set_margin_bottom(10)
-        vis_frame.add(vis_box)
-        controls_box.pack_start(vis_frame, False, False, 0)
+        self.warning_label = self._wrapped_label()
+        controls_box.pack_start(self.warning_label, False, False, 0)
 
-        # Rendering mode selection
-        mode_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        mode_label = Gtk.Label("Rendering:")
-        mode_label.set_size_request(100, -1)
-        mode_label.set_halign(Gtk.Align.START)
-        self.mode_combo = Gtk.ComboBoxText()
-        self.mode_combo.append_text("Volume Rendering")
-        self.mode_combo.append_text("Isosurface")
-        self.mode_combo.append_text("Pixel Art")
-        self.mode_combo.set_active(0)  # Default to volume rendering
-        self.mode_combo.connect('changed', self._on_mode_changed)
-        mode_box.pack_start(mode_label, False, False, 0)
-        mode_box.pack_start(self.mode_combo, True, True, 0)
-        vis_box.pack_start(mode_box, False, False, 0)
-
-        # Colormap selection
+        # Colors
+        color_box = self._framed_box(controls_box, "Colors")
         cmap_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        cmap_label = Gtk.Label("Colormap:")
-        cmap_label.set_size_request(100, -1)
-        cmap_label.set_halign(Gtk.Align.START)
+        cmap_box.pack_start(Gtk.Label(label="Colormap:"), False, False, 0)
         self.cmap_combo = Gtk.ComboBoxText()
-        for cmap in ['hot', 'viridis', 'plasma', 'inferno', 'magma', 'coolwarm', 'jet', 'turbo']:
-            self.cmap_combo.append_text(cmap)
-        self.cmap_combo.set_active(0)  # Default to 'hot'
-        self.cmap_combo.connect('changed', self._on_colormap_changed)
-        cmap_box.pack_start(cmap_label, False, False, 0)
+        for name in ['hot', 'viridis', 'plasma', 'inferno', 'magma', 'coolwarm', 'jet', 'turbo']:
+            self.cmap_combo.append_text(name)
+        self.cmap_combo.set_active(0)
+        self.cmap_combo.connect('changed', lambda combo: self._draw())
         cmap_box.pack_start(self.cmap_combo, True, True, 0)
-        vis_box.pack_start(cmap_box, False, False, 0)
+        color_box.pack_start(cmap_box, False, False, 0)
+        self.range_label = self._wrapped_label()
+        color_box.pack_start(self.range_label, False, False, 0)
 
-        # Threshold controls frame
-        thresh_frame = Gtk.Frame(label="Normalized Strain Energy Range")
-        thresh_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        thresh_box.set_margin_left(10)
-        thresh_box.set_margin_right(10)
-        thresh_box.set_margin_top(10)
-        thresh_box.set_margin_bottom(10)
-        thresh_frame.add(thresh_box)
-        controls_box.pack_start(thresh_frame, False, False, 0)
+        # Which voxels to show
+        range_box = self._framed_box(controls_box, "Voxels Shown, Ranked by Energy (%)")
+        self.min_scale = self._add_scale(range_box, "From:", 0.0)
+        self.max_scale = self._add_scale(range_box, "To:", 100.0)
+        for label, lowest, highest in [
+            ("All Voxels", 0.0, 100.0),
+            ("Highest 5 %", 95.0, 100.0),
+            ("Highest 1 %", 99.0, 100.0),
+        ]:
+            button = Gtk.Button(label=label)
+            button.connect('clicked', lambda b, lo=lowest, hi=highest: self._show_range(lo, hi))
+            range_box.pack_start(button, False, False, 0)
 
-        # Min threshold
-        min_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        min_label = Gtk.Label("Min:")
-        min_label.set_size_request(100, -1)
-        min_label.set_halign(Gtk.Align.START)
-        self.min_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0.0, 1.0, 0.001)
-        self.min_scale.set_value(0.0)
-        self.min_scale.set_draw_value(True)
-        self.min_scale.set_digits(3)  # Show 3 decimal places for fine control
-        self.min_scale.connect('value-changed', self._on_threshold_changed)
-        min_box.pack_start(min_label, False, False, 0)
-        min_box.pack_start(self.min_scale, True, True, 0)
-        thresh_box.pack_start(min_box, False, False, 0)
+        # Statistics
+        stats_box = self._framed_box(controls_box, "Strain Energy Statistics")
+        self.stats_label = self._wrapped_label()
+        self.stats_label.set_text("No data loaded")
+        stats_box.pack_start(self.stats_label, False, False, 0)
 
-        # Max threshold
-        max_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        max_label = Gtk.Label("Max:")
-        max_label.set_size_request(100, -1)
-        max_label.set_halign(Gtk.Align.START)
-        self.max_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0.0, 1.0, 0.001)
-        self.max_scale.set_value(0.5)  # Default to show lower half of strain energy range
-        self.max_scale.set_draw_value(True)
-        self.max_scale.set_digits(3)  # Show 3 decimal places for fine control
-        self.max_scale.connect('value-changed', self._on_threshold_changed)
-        max_box.pack_start(max_label, False, False, 0)
-        max_box.pack_start(self.max_scale, True, True, 0)
-        thresh_box.pack_start(max_box, False, False, 0)
-
-        # Preset buttons for common visualization ranges
-        preset_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        preset_box.set_margin_top(10)
-
-        bulk_button = Gtk.Button(label="Bulk Material (0-0.02)")
-        bulk_button.connect('clicked', lambda b: self._set_preset_range(0.0, 0.02))
-        preset_box.pack_start(bulk_button, True, True, 0)
-
-        hotspots_button = Gtk.Button(label="High Energy Hotspots (0.1-1.0)")
-        hotspots_button.connect('clicked', lambda b: self._set_preset_range(0.1, 1.0))
-        preset_box.pack_start(hotspots_button, True, True, 0)
-
-        full_button = Gtk.Button(label="Full Range (0-1.0)")
-        full_button.connect('clicked', lambda b: self._set_preset_range(0.0, 1.0))
-        preset_box.pack_start(full_button, True, True, 0)
-
-        thresh_box.pack_start(preset_box, False, False, 0)
-
-        # Statistics frame
-        stats_frame = Gtk.Frame(label="Strain Energy Statistics")
-        self.stats_label = Gtk.Label()
-        self.stats_label.set_markup("<small>No data loaded</small>")
-        self.stats_label.set_margin_left(10)
-        self.stats_label.set_margin_right(10)
-        self.stats_label.set_margin_top(10)
-        self.stats_label.set_margin_bottom(10)
-        self.stats_label.set_line_wrap(True)
-        self.stats_label.set_halign(Gtk.Align.START)
-        self.stats_label.set_valign(Gtk.Align.START)
-        stats_frame.add(self.stats_label)
-        controls_box.pack_start(stats_frame, False, False, 0)
-
-        # Right panel - PyVista 3D Viewer
-        viewer_frame = Gtk.Frame(label="3D Strain Energy Visualization")
+        # 3D window
+        viewer_frame = Gtk.Frame(label="3D Strain Energy")
         main_box.pack_start(viewer_frame, True, True, 0)
+        self.view = StrainEnergyView()
+        self.view.draw = self._draw
+        viewer_frame.add(self.view)
 
-        # Create PyVista viewer
-        self.pyvista_viewer = PyVistaViewer3D()
-        viewer_frame.add(self.pyvista_viewer)
+    def _framed_box(self, parent, title):
+        """Add a titled frame to parent and return the box inside it."""
+        frame = Gtk.Frame(label=title)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        box.set_border_width(10)
+        frame.add(box)
+        parent.pack_start(frame, False, False, 0)
+        return box
 
-        # Show all widgets first, then customize
-        self.pyvista_viewer.show_all()
+    def _wrapped_label(self):
+        """Return a left-aligned label that wraps instead of widening the column."""
+        label = Gtk.Label()
+        label.set_line_wrap(True)
+        label.set_max_width_chars(38)
+        label.set_xalign(0.0)
+        return label
 
-        # Configure PyVista viewer for strain energy visualization (delayed)
-        from gi.repository import GLib
-        GLib.idle_add(self._customize_pyvista_viewer_for_strain_energy)
+    def _add_scale(self, parent, text, value):
+        """Add a labeled slider from 0 to 100 % and return it."""
+        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        label = Gtk.Label(label=text)
+        label.set_size_request(50, -1)
+        label.set_xalign(0.0)
+        scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0.0, 100.0, 0.1)
+        scale.set_digits(1)
+        scale.set_value(value)
+        scale.connect('value-changed', lambda s: self._redraw_soon())
+        box.pack_start(label, False, False, 0)
+        box.pack_start(scale, True, True, 0)
+        parent.pack_start(box, False, False, 0)
+        return scale
 
-    def _customize_pyvista_viewer_for_strain_energy(self):
-        """Customize PyVista viewer specifically for strain energy visualization."""
-        try:
-            # Hide the phase control panel - not needed for strain energy
-            if hasattr(self.pyvista_viewer, 'phase_control_panel'):
-                self.pyvista_viewer.phase_control_panel.hide()
-                self.pyvista_viewer.phase_control_panel.set_no_show_all(True)
-                self.logger.info("Hidden phase control panel for strain energy viewer")
+    def _show_range(self, lowest, highest):
+        """Move both sliders. They redraw the view."""
+        self.min_scale.set_value(lowest)
+        self.max_scale.set_value(highest)
 
-            # Hide unnecessary buttons by traversing the control panel
-            if hasattr(self.pyvista_viewer, 'control_panel'):
-                self._hide_buttons_by_label(self.pyvista_viewer.control_panel, [
-                    "Phase Data",     # Issue 1: Phase Data button not needed
-                    "Connectivity",   # Issue 1: Connectivity button not needed
-                    "Phases"          # Phase controls button not needed
-                ])
+    def _redraw_soon(self):
+        """Redraw once the sliders have stopped moving for a moment."""
+        if self.redraw_timer:
+            GLib.source_remove(self.redraw_timer)
+        self.redraw_timer = GLib.timeout_add(REDRAW_DELAY_MS, self._on_redraw_timer)
 
-            # Remove the rendering dropdown since we have our own (Issue 3)
-            if hasattr(self.pyvista_viewer, 'mode_combo'):
-                # Find and remove the rendering controls
-                parent = self.pyvista_viewer.mode_combo.get_parent()
-                if parent:
-                    # Remove the rendering label and combo
-                    items_to_remove = []
-                    for child in parent.get_children():
-                        if isinstance(child, Gtk.Label) and child.get_text() == "Rendering:":
-                            items_to_remove.append(child)
-                        elif child == self.pyvista_viewer.mode_combo:
-                            items_to_remove.append(child)
+    def _on_redraw_timer(self):
+        self.redraw_timer = None
+        self._draw()
+        return False  # run once
 
-                    for item in items_to_remove:
-                        parent.remove(item)
-                        self.logger.info(f"Removed rendering control: {type(item).__name__}")
-
-                    if items_to_remove:
-                        self.logger.info("Removed redundant rendering controls")
-
-            # Remove "Measure:" label (not needed for strain energy)
-            self._remove_labels_by_text(self.pyvista_viewer, ["Measure:", "Measure", "measure", "Distance"])
-
-            # Fix cross-section functionality (Issue 2)
-            # We need to properly connect to the existing cross-section system
-            self._setup_cross_section_handlers()
-
-            self.logger.info("Customized PyVista viewer for strain energy visualization")
-
-        except Exception as e:
-            self.logger.warning(f"Failed to customize PyVista viewer: {e}")
-            import traceback
-            self.logger.warning(traceback.format_exc())
-
-    def _hide_buttons_by_label(self, container, button_labels):
-        """Recursively remove buttons with specific labels."""
-        try:
-            children_to_remove = []
-
-            for child in container.get_children():
-                if isinstance(child, Gtk.Button):
-                    if child.get_label() in button_labels:
-                        children_to_remove.append((container, child))
-                        self.logger.info(f"Found button to remove: {child.get_label()}")
-                elif hasattr(child, 'get_children'):
-                    # Recursively search child containers
-                    self._hide_buttons_by_label(child, button_labels)
-
-            # Remove buttons from their containers
-            for parent, button in children_to_remove:
-                parent.remove(button)
-                self.logger.info(f"Removed button: {button.get_label()}")
-
-        except Exception as e:
-            self.logger.debug(f"Error removing buttons: {e}")
-            import traceback
-            self.logger.debug(traceback.format_exc())
-
-    def _remove_labels_by_text(self, container, label_texts):
-        """Recursively remove labels with specific text."""
-        try:
-            labels_to_remove = []
-
-            for child in container.get_children():
-                if isinstance(child, Gtk.Label):
-                    if child.get_text() in label_texts:
-                        labels_to_remove.append((container, child))
-                        self.logger.info(f"Found label to remove: {child.get_text()}")
-                elif hasattr(child, 'get_children'):
-                    # Recursively search child containers
-                    self._remove_labels_by_text(child, label_texts)
-
-            # Remove labels from their containers
-            for parent, label in labels_to_remove:
-                parent.remove(label)
-                self.logger.info(f"Removed label: {label.get_text()}")
-
-        except Exception as e:
-            self.logger.debug(f"Error removing labels: {e}")
-
-    def _setup_cross_section_handlers(self):
-        """Set up proper cross-section functionality."""
-        try:
-            # Initialize cross-section state if not exists
-            if not hasattr(self.pyvista_viewer, 'cross_section_enabled'):
-                self.pyvista_viewer.cross_section_enabled = {'x': False, 'y': False, 'z': False}
-                self.pyvista_viewer.cross_section_positions = {'x': 0.5, 'y': 0.5, 'z': 0.5}
-
-            # Find and connect cross-section checkboxes
-            checkboxes_found = self._find_and_connect_cross_section_checkboxes(self.pyvista_viewer)
-
-            if checkboxes_found > 0:
-                self.logger.info(f"Connected {checkboxes_found} cross-section checkboxes for strain energy viewer")
-            else:
-                self.logger.warning("No cross-section checkboxes found to connect")
-
-        except Exception as e:
-            self.logger.warning(f"Failed to setup cross-section handlers: {e}")
-
-    def _find_and_connect_cross_section_checkboxes(self, container):
-        """Find cross-section checkboxes and connect them to our handlers."""
-        checkboxes_found = 0
-
-        try:
-            for child in container.get_children():
-                if isinstance(child, Gtk.CheckButton):
-                    label = child.get_label()
-                    if label:
-                        label_lower = label.lower()
-                        axis = None
-
-                        if 'x' in label_lower:
-                            axis = 'x'
-                        elif 'y' in label_lower:
-                            axis = 'y'
-                        elif 'z' in label_lower:
-                            axis = 'z'
-
-                        if axis:
-                            # Disconnect existing handlers
-                            try:
-                                child.disconnect_by_func(lambda *args: None)
-                            except:
-                                pass
-
-                            # Connect our custom handler
-                            child.connect('toggled',
-                                        lambda cb, ax=axis: self._handle_cross_section_toggle(ax, cb.get_active()))
-                            checkboxes_found += 1
-                            self.logger.info(f"Connected cross-section checkbox for {axis.upper()} axis")
-
-                elif hasattr(child, 'get_children'):
-                    # Recursively search child containers
-                    checkboxes_found += self._find_and_connect_cross_section_checkboxes(child)
-
-        except Exception as e:
-            self.logger.debug(f"Error finding cross-section checkboxes: {e}")
-
-        return checkboxes_found
-
-    def _handle_cross_section_toggle(self, axis, enabled):
-        """Handle cross-section checkbox toggles (Issue 2 fix)."""
-        try:
-            self.logger.info(f"Cross-section {axis.upper()}: {'enabled' if enabled else 'disabled'}")
-
-            if hasattr(self.pyvista_viewer, 'cross_section_enabled'):
-                self.pyvista_viewer.cross_section_enabled[axis] = enabled
-
-                # Force re-render with cross-sections applied
-                self._create_pyvista_volume()
-
-        except Exception as e:
-            self.logger.error(f"Failed to handle cross-section toggle for {axis}: {e}")
-
-    def _apply_cross_sections(self, mesh):
-        """Apply cross-sections to the mesh based on enabled axes."""
-        try:
-            result = mesh
-
-            if hasattr(self.pyvista_viewer, 'cross_section_enabled') and \
-               hasattr(self.pyvista_viewer, 'cross_section_positions'):
-
-                for axis in ['x', 'y', 'z']:
-                    if self.pyvista_viewer.cross_section_enabled.get(axis, False):
-                        position = self.pyvista_viewer.cross_section_positions.get(axis, 0.5)
-
-                        # Get bounds of the data
-                        bounds = result.bounds
-                        if axis == 'x':
-                            clip_pos = bounds[0] + position * (bounds[1] - bounds[0])
-                            normal = (1, 0, 0)
-                        elif axis == 'y':
-                            clip_pos = bounds[2] + position * (bounds[3] - bounds[2])
-                            normal = (0, 1, 0)
-                        else:  # z
-                            clip_pos = bounds[4] + position * (bounds[5] - bounds[4])
-                            normal = (0, 0, 1)
-
-                        # Create clipping plane
-                        origin = [clip_pos if i == ['x', 'y', 'z'].index(axis) else 0 for i in range(3)]
-                        result = result.clip(normal=normal, origin=origin)
-
-                        self.logger.info(f"Applied cross-section on {axis.upper()} axis at position {position:.2f}")
-
-            return result
-
-        except Exception as e:
-            self.logger.error(f"Failed to apply cross-sections: {e}")
-            return mesh  # Return original mesh if cross-sections fail
+    def _on_destroy(self, widget):
+        if self.redraw_timer:
+            GLib.source_remove(self.redraw_timer)
+            self.redraw_timer = None
 
     def _load_strain_data(self, img_file_path: str) -> bool:
-        """
-        Load strain energy data from energy.img file.
-
-        Args:
-            img_file_path: Path to the energy.img file
-
-        Returns:
-            Success status
-        """
+        """Read energy.img, then draw it. Returns False if it can't be read."""
         try:
-            self.logger.info(f"Loading strain energy data from: {img_file_path}")
-
-            # Read the .img file (same format as microstructure files)
+            header = {}
             with open(img_file_path, 'r') as f:
-                lines = f.readlines()
+                line = f.readline()
+                # Header lines look like "#THAMES:X_Size: 100" (or "X_Size: 100")
+                while ':' in line or line.startswith('#'):
+                    key, _, value = line.strip().removeprefix('#THAMES:').partition(':')
+                    header[key.strip()] = value.strip()
+                    line = f.readline()
+                values = np.array((line + f.read()).split(), dtype=np.float32)
 
-            # Parse header for dimensions (energy.img format)
-            x_dim = y_dim = z_dim = None
-            voxel_size = 1.0
-            data_values = []
+            nx, ny, nz = (int(header[key]) for key in ('X_Size', 'Y_Size', 'Z_Size'))
+            if values.size != nx * ny * nz:
+                raise ValueError(f"expected {nx * ny * nz:,} values but found {values.size:,}")
 
-            for line in lines:
-                line = line.strip()
-                if not line:
-                    continue
-
-                # Handle THAMES format: strip "#THAMES:" prefix if present
-                if line.startswith('#THAMES:'):
-                    line = line[8:].strip()  # Remove "#THAMES:" prefix
-                elif line.startswith('#'):
-                    # Skip other comment lines
-                    continue
-
-                # Parse header fields (energy.img format with colons)
-                if line.startswith("X_Size:"):
-                    try:
-                        x_dim = int(line.split(":")[1].strip())
-                    except:
-                        pass
-                elif line.startswith("Y_Size:"):
-                    try:
-                        y_dim = int(line.split(":")[1].strip())
-                    except:
-                        pass
-                elif line.startswith("Z_Size:"):
-                    try:
-                        z_dim = int(line.split(":")[1].strip())
-                    except:
-                        pass
-                elif line.startswith("Image_Resolution:") or line.startswith("Resolution:"):
-                    try:
-                        voxel_size = float(line.split(":")[1].strip())
-                    except:
-                        pass
-                elif line.startswith("Version:"):
-                    # Skip version line
-                    continue
-                else:
-                    # Try to parse as strain energy value
-                    try:
-                        value = float(line)
-                        data_values.append(value)
-                    except ValueError:
-                        # Skip non-numeric lines
-                        continue
-
-            # Validate dimensions
-            if x_dim is None or y_dim is None or z_dim is None:
-                self.logger.error("Could not parse image dimensions from header")
-                return False
-
-            self.dimensions = (x_dim, y_dim, z_dim)
-            self.voxel_size = (voxel_size, voxel_size, voxel_size)
-            self.logger.info(f"Image dimensions: {x_dim} x {y_dim} x {z_dim}")
-            self.logger.info(f"Voxel resolution: {voxel_size} μm")
-
-            # Check data size
-            expected_size = x_dim * y_dim * z_dim
-            if len(data_values) != expected_size:
-                self.logger.warning(f"Data size mismatch: expected {expected_size}, got {len(data_values)}")
-                if len(data_values) < expected_size:
-                    data_values.extend([0.0] * (expected_size - len(data_values)))
-                else:
-                    data_values = data_values[:expected_size]
-
-            # Reshape to (z, y, x) for X-fastest with C-order
-            # THAMES convention: index = x + xsize*y + xsize*ysize*z
-            self.strain_data = np.array(data_values).reshape(z_dim, y_dim, x_dim)
-
-            self.logger.info(f"Loaded {len(data_values)} strain energy values")
-            self.logger.info(f"Data range: {np.min(self.strain_data):.2e} to {np.max(self.strain_data):.2e}")
-
-            # Update statistics
-            self._update_statistics()
-
-            # Create PyVista volume and render
-            self._create_pyvista_volume()
-
-            self.logger.info(f"Successfully loaded strain energy data from {img_file_path}")
-            return True
-
-        except Exception as e:
-            self.logger.error(f"Error loading strain data: {e}")
-            import traceback
-            traceback.print_exc()
+            # The backend writes this file with z changing fastest, unlike the
+            # microstructure files, where x changes fastest.
+            self.strain_data = values.reshape(nx, ny, nz)
+            self.voxel_size = float(header.get('Image_Resolution', 1.0))
+            self.backend_version = header.get('Version')
+            self.percentiles = np.percentile(values, np.linspace(0.0, 100.0, 1001))
+        except (OSError, KeyError, ValueError) as e:
+            self.logger.error(f"Could not read {img_file_path}: {e}")
+            self.stats_label.set_text(f"The strain energy file could not be read: {e}")
             return False
 
-    def _create_pyvista_volume(self):
-        """Create VTK volume from strain energy data using direct VTK rendering."""
-        if self.strain_data is None:
-            self.logger.warning("No strain data available for volume creation")
-            return
+        self.logger.info(f"Loaded strain energy, {nx} x {ny} x {nz} voxels: {img_file_path}")
+        self._update_statistics()
+        self._warn_if_old()
+        self._draw()
+        return True
 
+    def _warn_if_old(self):
+        """Say so if the file comes from a backend that left out most of the energy."""
         try:
-            self.logger.info(f"Creating VTK volume from strain energy data: shape {self.strain_data.shape}")
-
-            # Check if VTK renderer is available
-            if not hasattr(self.pyvista_viewer, 'renderer') or self.pyvista_viewer.renderer is None:
-                self.logger.error("VTK renderer not available")
-                return
-
-            # Clear existing actors (except orientation axes)
-            actors_to_remove = []
-            actors = self.pyvista_viewer.renderer.GetActors()
-            actors.InitTraversal()
-            for i in range(actors.GetNumberOfItems()):
-                actor = actors.GetNextActor()
-                if actor and actor != getattr(self.pyvista_viewer, 'orientation_axes', None):
-                    actors_to_remove.append(actor)
-            for actor in actors_to_remove:
-                self.pyvista_viewer.renderer.RemoveActor(actor)
-            self.logger.info(f"Cleared {len(actors_to_remove)} existing actors")
-
-            # Get data range
-            data_min = np.min(self.strain_data)
-            data_max = np.max(self.strain_data)
-            self.logger.info(f"Data range: {data_min:.6f} to {data_max:.6f}")
-
-            # Use the raw strain energy data (not normalized)
-            # The threshold values are fractions of the data range
-            threshold_min_val = data_min + self.threshold_min * (data_max - data_min)
-            threshold_max_val = data_min + self.threshold_max * (data_max - data_min)
-            self.logger.info(f"Applying thresholds: {threshold_min_val:.6f} to {threshold_max_val:.6f}")
-
-            # Create VTK ImageData with raw strain energy values
-            z_dim, y_dim, x_dim = self.strain_data.shape
-            vtk_image = vtkImageData()
-            vtk_image.SetDimensions(x_dim, y_dim, z_dim)
-            vtk_image.SetSpacing(self.voxel_size[0], self.voxel_size[1], self.voxel_size[2])
-            vtk_image.SetOrigin(0, 0, 0)
-
-            # Flatten data in Fortran order for VTK (x varies fastest)
-            flattened_data = self.strain_data.flatten(order='F').astype(np.float32)
-            vtk_array = numpy_support.numpy_to_vtk(flattened_data, deep=True)
-            vtk_array.SetName("strain_energy")
-            vtk_image.GetPointData().SetScalars(vtk_array)
-
-            self.logger.info(f"Created VTK ImageData: dimensions ({x_dim}, {y_dim}, {z_dim})")
-            non_zero = np.count_nonzero(flattened_data)
-            self.logger.info(f"Non-zero values: {non_zero} / {len(flattened_data)}")
-
-            # Use threshold filter to select points within the visible range
-            threshold = vtkThreshold()
-            threshold.SetInputData(vtk_image)
-            threshold.SetInputArrayToProcess(0, 0, 0, vtkDataObject.FIELD_ASSOCIATION_POINTS, "strain_energy")
-            threshold.SetLowerThreshold(threshold_min_val)
-            threshold.SetUpperThreshold(threshold_max_val)
-            threshold.Update()
-
-            threshold_output = threshold.GetOutput()
-            n_points = threshold_output.GetNumberOfPoints()
-            self.logger.info(f"Threshold filter: {n_points} points in range [{threshold_min_val:.4f}, {threshold_max_val:.4f}]")
-
-            if n_points > 0:
-                # Create lookup table from matplotlib colormap
-                colormap = cm.get_cmap(self.colormap_name)
-                lut = vtkLookupTable()
-                lut.SetNumberOfColors(256)
-                lut.SetRange(threshold_min_val, threshold_max_val)
-                lut.Build()
-
-                # Fill lookup table with colormap colors
-                for i in range(256):
-                    norm_val = i / 255.0
-                    rgba = colormap(norm_val)
-                    lut.SetTableValue(i, rgba[0], rgba[1], rgba[2], 0.8)  # 80% opacity
-
-                # Convert to vertex glyphs for rendering
-                vertex_filter = vtkVertexGlyphFilter()
-                vertex_filter.SetInputData(threshold_output)
-                vertex_filter.Update()
-
-                vertices = vertex_filter.GetOutput()
-
-                if vertices.GetNumberOfPoints() > 0:
-                    # Create cube glyphs for voxel-style rendering
-                    cube_source = vtkCubeSource()
-                    voxel_scale = min(self.voxel_size) * 0.95
-                    cube_source.SetXLength(voxel_scale)
-                    cube_source.SetYLength(voxel_scale)
-                    cube_source.SetZLength(voxel_scale)
-
-                    glyph = vtkGlyph3D()
-                    glyph.SetInputData(vertices)
-                    glyph.SetSourceConnection(cube_source.GetOutputPort())
-                    glyph.SetScaleModeToDataScalingOff()
-                    glyph.SetColorModeToColorByScalar()
-                    glyph.Update()
-
-                    # Create mapper with scalar coloring
-                    mapper = vtkPolyDataMapper()
-                    mapper.SetInputConnection(glyph.GetOutputPort())
-                    mapper.SetScalarModeToUsePointData()
-                    mapper.SetLookupTable(lut)
-                    mapper.SetScalarRange(threshold_min_val, threshold_max_val)
-                    mapper.ScalarVisibilityOn()
-
-                    actor = vtkActor()
-                    actor.SetMapper(mapper)
-
-                    self.pyvista_viewer.renderer.AddActor(actor)
-                    self.logger.info(f"Added {vertices.GetNumberOfPoints()} voxels with scalar coloring")
-            else:
-                self.logger.warning("No points within threshold range")
-
-            # Reset camera to show all data
-            self.pyvista_viewer.renderer.ResetCamera()
-
-            # Set volume bounds for cross-sections
-            self.pyvista_viewer.volume_bounds = (0, x_dim * self.voxel_size[0],
-                                                  0, y_dim * self.voxel_size[1],
-                                                  0, z_dim * self.voxel_size[2])
-
-            # Trigger render update
-            self.pyvista_viewer._render_to_gtk()
-            self.logger.info("VTK volume created and rendered successfully")
-
-        except Exception as e:
-            self.logger.error(f"Error creating VTK volume: {e}")
-            import traceback
-            traceback.print_exc()
-
-    def _add_volume_rendering(self, grid, colormap):
-        """Add volume rendering to PyVista plotter."""
-        try:
-            self.logger.info("Adding volume rendering to PyVista plotter")
-
-            # Get data statistics for dynamic thresholding
-            strain_values = grid.point_data["strain_energy"]
-            data_min = np.min(strain_values)
-            data_max = np.max(strain_values)
-            non_zero_count = np.count_nonzero(strain_values)
-
-            self.logger.info(f"Volume data stats: min={data_min:.6f}, max={data_max:.6f}, non-zero={non_zero_count}/{len(strain_values)}")
-
-            # Use a very small threshold (only remove true zeros)
-            threshold_value = data_min + 1e-10 if data_min == 0 else data_min * 0.1
-            threshold = grid.threshold(threshold_value, scalars="strain_energy")
-            self.logger.info(f"Using threshold {threshold_value:.8f}, points remaining: {threshold.n_points}")
-
-            # Apply cross-sections if enabled
-            if hasattr(self.pyvista_viewer, 'cross_section_enabled'):
-                threshold = self._apply_cross_sections(threshold)
-
-            if threshold.n_points > 0:
-                # Create isosurfaces at different strain energy levels for better visualization
-                try:
-                    # Get data range for isosurface levels
-                    strain_values = threshold.point_data["strain_energy"]
-                    data_min = np.min(strain_values)
-                    data_max = np.max(strain_values)
-
-                    # Create multiple isosurfaces at different strain energy levels
-                    n_isosurfaces = 3
-                    levels = np.linspace(data_min + 0.1 * (data_max - data_min),
-                                       data_max - 0.1 * (data_max - data_min),
-                                       n_isosurfaces)
-
-                    self.logger.info(f"Creating {n_isosurfaces} isosurfaces at levels: {levels}")
-
-                    for i, level in enumerate(levels):
-                        # Create isosurface at this level
-                        iso = threshold.contour([level], scalars="strain_energy")
-
-                        if iso.n_points > 0:
-                            # Add isosurface with transparency
-                            opacity = 0.3 + 0.4 * (i / (n_isosurfaces - 1))  # Increasing opacity
-                            color_val = level / data_max  # Normalized color
-
-                            actor = self.pyvista_viewer.plotter.add_mesh(
-                                iso,
-                                scalars="strain_energy",
-                                cmap=self.colormap_name,
-                                opacity=opacity,
-                                name=f"strain_iso_{i}",
-                                show_scalar_bar=(i == n_isosurfaces - 1),  # Only show scalar bar for last one
-                                scalar_bar_args={
-                                    'title': 'Strain Energy',
-                                    'n_labels': 5,
-                                    'position_x': 0.85,
-                                    'position_y': 0.1
-                                } if i == n_isosurfaces - 1 else None
-                            )
-                            self.logger.info(f"Added isosurface {i} at level {level:.6f}: {iso.n_points} points")
-                        else:
-                            self.logger.warning(f"No points found for isosurface at level {level:.6f}")
-
-                except Exception as e:
-                    self.logger.warning(f"Isosurface creation failed: {e}, trying simple wireframe")
-
-                    # Fallback: Simple wireframe of thresholded data
-                    wireframe = threshold.extract_surface()
-                    if wireframe.n_points > 0:
-                        actor = self.pyvista_viewer.plotter.add_mesh(
-                            wireframe,
-                            scalars="strain_energy",
-                            cmap=self.colormap_name,
-                            style='wireframe',
-                            opacity=0.8,
-                            line_width=2,
-                            name="strain_wireframe",
-                            show_scalar_bar=True,
-                            scalar_bar_args={
-                                'title': 'Strain Energy',
-                                'n_labels': 5,
-                                'position_x': 0.85,
-                                'position_y': 0.1
-                            }
-                        )
-                        self.logger.info(f"Added wireframe mesh: {wireframe.n_points} points")
-                    else:
-                        self.logger.error("No surface could be extracted from strain data")
-            else:
-                self.logger.warning("No points remaining after thresholding - trying with all data")
-                # Try without thresholding
-                actor = self.pyvista_viewer.plotter.add_mesh(
-                    grid,
-                    scalars="strain_energy",
-                    cmap=self.colormap_name,
-                    opacity=0.5,
-                    name="strain_volume",
-                    show_scalar_bar=True,
-                    scalar_bar_args={
-                        'title': 'Strain Energy',
-                        'n_labels': 5,
-                        'position_x': 0.85,
-                        'position_y': 0.1
-                    }
-                )
-                self.logger.info(f"Added full grid mesh to plotter: {actor}")
-
-        except Exception as e:
-            self.logger.error(f"Error adding volume rendering: {e}")
-            import traceback
-            traceback.print_exc()
-
-    def _add_isosurface_rendering(self, grid, colormap):
-        """Add isosurface rendering to PyVista plotter."""
-        try:
-            if hasattr(self.pyvista_viewer, 'plotter') and self.pyvista_viewer.plotter:
-                # Apply cross-sections if enabled
-                mesh = grid
-                if hasattr(self.pyvista_viewer, 'cross_section_enabled'):
-                    mesh = self._apply_cross_sections(grid)
-
-                # Create isosurfaces at different strain energy levels
-                iso_values = np.linspace(0.1, 0.9, 5)  # 5 isosurface levels
-
-                for i, iso_val in enumerate(iso_values):
-                    contour = mesh.contour([iso_val], scalars="strain_energy")
-                    if contour.n_points > 0:
-                        color_val = colormap(iso_val)[:3]  # RGB without alpha
-                        self.pyvista_viewer.plotter.add_mesh(
-                            contour,
-                            color=color_val,
-                            opacity=0.7,
-                            name=f"iso_{i}",
-                            smooth_shading=True
-                        )
-
-        except Exception as e:
-            self.logger.error(f"Error adding isosurface rendering: {e}")
-
-    def _add_point_rendering(self, grid, colormap):
-        """Add point cloud rendering to PyVista plotter."""
-        try:
-            if hasattr(self.pyvista_viewer, 'plotter') and self.pyvista_viewer.plotter:
-                # Extract points with non-zero strain energy
-                threshold = grid.threshold(0.001, scalars="strain_energy")
-
-                # Apply cross-sections if enabled
-                if hasattr(self.pyvista_viewer, 'cross_section_enabled'):
-                    threshold = self._apply_cross_sections(threshold)
-
-                if threshold.n_points > 0:
-                    self.pyvista_viewer.plotter.add_mesh(
-                        threshold,
-                        scalars="strain_energy",
-                        cmap=self.colormap_name,
-                        point_size=3,
-                        render_points_as_spheres=True,
-                        name="strain_points",
-                        show_scalar_bar=True,
-                        scalar_bar_args={
-                            'title': 'Strain Energy',
-                            'n_labels': 5,
-                            'position_x': 0.85,
-                            'position_y': 0.1
-                        }
-                    )
-
-        except Exception as e:
-            self.logger.error(f"Error adding point rendering: {e}")
+            version = tuple(int(part) for part in self.backend_version.split('.'))
+        except (AttributeError, ValueError):
+            return  # no readable version, so nothing can be said
+        if version < FIRST_CORRECT_BACKEND:
+            self.warning_label.set_markup(
+                "<b>These energies are not correct.</b> They were calculated by backend "
+                f"{self.backend_version}, which counted only part of the strain energy. Run the "
+                "elastic calculation again to correct them. The elastic moduli are not affected.")
+            self.warning_label.show()
 
     def _update_statistics(self):
-        """Update the statistics display."""
+        """Show the size of the image and the range of energies."""
+        data = self.strain_data
+        nx, ny, nz = data.shape
+        self.stats_label.set_text(
+            f"Size: {nx} × {ny} × {nz} voxels of {self.voxel_size:g} μm\n"
+            f"Voxels with no energy: {100.0 * np.mean(data == 0.0):.1f} %\n\n"
+            "Energy density (GJ/m³):\n"
+            f"Mean: {np.mean(data, dtype=np.float64):.3g}\n"
+            f"Median: {self.percentiles[500]:.3g}\n"
+            f"99 % of voxels are below: {self.percentiles[990]:.3g}\n"
+            f"Maximum: {self.percentiles[1000]:.3g}")
+
+    def _voxels_to_draw(self, lowest, highest):
+        """
+        Return the mask of voxels in the energy range and inside the cuts, and the
+        mask of those at a surface. Voxels hidden behind others need not be drawn.
+        """
+        shown = (self.strain_data >= lowest) & (self.strain_data <= highest)
+
+        # Like the microstructure viewer, a cut removes the side nearer the origin.
+        for axis, name in enumerate('xyz'):
+            if self.view.cross_section_enabled[name]:
+                cut = round(self.view.cross_section_positions[name] * shown.shape[axis])
+                removed = [slice(None)] * 3
+                removed[axis] = slice(0, cut)
+                shown[tuple(removed)] = False
+
+        # A voxel is buried if all six of its neighbors are shown. The padding
+        # makes the voxels on the faces of the box count as being at a surface.
+        padded = np.pad(shown, 1, constant_values=False)
+        buried = shown.copy()
+        for axis in range(3):
+            for step in (-1, 1):
+                buried &= np.roll(padded, step, axis=axis)[1:-1, 1:-1, 1:-1]
+        return shown, shown & ~buried
+
+    def _draw(self):
+        """Draw the chosen voxels as cubes colored by their energy."""
         if self.strain_data is None:
             return
 
-        try:
-            # Calculate statistics
-            data_min = np.min(self.strain_data)
-            data_max = np.max(self.strain_data)
-            data_mean = np.mean(self.strain_data)
-            data_std = np.std(self.strain_data)
-            non_zero_count = np.count_nonzero(self.strain_data)
-            total_count = self.strain_data.size
+        renderer = self.view.renderer
+        renderer.RemoveAllViewProps()
 
-            # Format statistics text
-            stats_text = f"""<small><b>Dataset Information:</b>
-Dimensions: {self.dimensions[0]} × {self.dimensions[1]} × {self.dimensions[2]} voxels
-Voxel Size: {self.voxel_size[0]:.2f} μm
-Total Voxels: {total_count:,}
-Non-zero Voxels: {non_zero_count:,} ({non_zero_count/total_count*100:.1f}%)
+        lowest = self.percentiles[round(self.min_scale.get_value() * 10)]
+        highest = self.percentiles[round(self.max_scale.get_value() * 10)]
+        shown, surface = self._voxels_to_draw(lowest, highest)
 
-<b>Strain Energy Statistics:</b>
-Minimum: {data_min:.2e}
-Maximum: {data_max:.2e}
-Mean: {data_mean:.2e}
-Std Dev: {data_std:.2e}</small>"""
+        if surface.any():
+            # A few voxels have energies far above the rest. Ending the colors at
+            # the 99th percentile keeps them from making all the others look black.
+            top_color = float(np.percentile(self.strain_data[shown], 99.0))
+            if top_color <= lowest:
+                top_color = max(float(highest), float(lowest) + 1.0e-12)
+            renderer.AddActor(self._make_cubes(surface, float(lowest), top_color))
+            self.range_label.set_text(
+                f"{np.count_nonzero(shown):,} voxels shown.\n"
+                f"Lowest color: {lowest:.3g} GJ/m³\n"
+                f"Highest color: {top_color:.3g} GJ/m³ and above")
+        else:
+            self.range_label.set_text("No voxels are in this range.")
 
-            self.stats_label.set_markup(stats_text)
+        size = [n * self.voxel_size for n in self.strain_data.shape]
+        self.view.volume_bounds = (0, size[0], 0, size[1], 0, size[2])
 
-        except Exception as e:
-            self.logger.error(f"Error updating statistics: {e}")
+        if self.camera_is_set:
+            # Keep the user's rotation and zoom
+            renderer.ResetCameraClippingRange()
+            self.view._render_to_gtk()
+        else:
+            self.camera_is_set = True
+            self.view._set_camera_view('isometric')  # this also renders
 
-    def _on_mode_changed(self, combo):
-        """Handle rendering mode change."""
-        active_text = combo.get_active_text()
-        if "Volume" in active_text:
-            self.rendering_mode = 'volume'
-        elif "Isosurface" in active_text:
-            self.rendering_mode = 'isosurface'
-        elif "Pixel" in active_text or "Point" in active_text:
-            self.rendering_mode = 'points'
+    def _make_cubes(self, surface, low_color, high_color):
+        """Return an actor with one cube for each voxel in the mask."""
+        centers = (np.argwhere(surface) + 0.5) * self.voxel_size
+        points = vtkPoints()
+        points.SetData(numpy_support.numpy_to_vtk(centers.astype(np.float32), deep=True))
+        energies = numpy_support.numpy_to_vtk(self.strain_data[surface], deep=True)
+        energies.SetName("strain_energy")
+        cloud = vtkPolyData()
+        cloud.SetPoints(points)
+        cloud.GetPointData().SetScalars(energies)
 
-        self.logger.info(f"Rendering mode changed to: {self.rendering_mode}")
-        self._create_pyvista_volume()
+        cube = vtkCubeSource()
+        cube.SetXLength(self.voxel_size)
+        cube.SetYLength(self.voxel_size)
+        cube.SetZLength(self.voxel_size)
 
-    def _on_colormap_changed(self, combo):
-        """Handle colormap change."""
-        self.colormap_name = combo.get_active_text()
-        self.logger.info(f"Colormap changed to: {self.colormap_name}")
-        self._create_pyvista_volume()
+        colormap = matplotlib.colormaps[self.cmap_combo.get_active_text()]
+        colors = vtkLookupTable()
+        colors.SetNumberOfTableValues(256)
+        for i in range(256):
+            colors.SetTableValue(i, *colormap(i / 255.0))
 
-    def _on_threshold_changed(self, scale):
-        """Handle threshold change."""
-        self.threshold_min = self.min_scale.get_value()  # Already in 0-1 range
-        self.threshold_max = self.max_scale.get_value()  # Already in 0-1 range
-        self.logger.info(f"Thresholds changed: {self.threshold_min:.3f} - {self.threshold_max:.3f}")
-        self._create_pyvista_volume()
+        mapper = vtkGlyph3DMapper()
+        mapper.SetInputData(cloud)
+        mapper.SetSourceConnection(cube.GetOutputPort())
+        mapper.ScalingOff()
+        mapper.SetLookupTable(colors)
+        mapper.SetScalarRange(low_color, high_color)
+        mapper.ScalarVisibilityOn()
 
-    def _set_preset_range(self, min_val, max_val):
-        """Set preset threshold range for common visualization modes."""
-        self.min_scale.set_value(min_val)
-        self.max_scale.set_value(max_val)
-        self.threshold_min = min_val
-        self.threshold_max = max_val
-        self.logger.info(f"Set preset range: {min_val:.3f} - {max_val:.3f}")
-        self._create_pyvista_volume()
+        actor = vtkActor()
+        actor.SetMapper(mapper)
+        return actor

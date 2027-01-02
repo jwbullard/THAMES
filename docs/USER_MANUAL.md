@@ -776,6 +776,8 @@ The `ITZModuli.csv` file written by the FEM contains K, G, E, and ν averaged ov
 3D visualization of strain energy density:
 - Identifies stress concentrations
 - Shows load paths through the microstructure
+- Choose which voxels to show, ranked by energy; **Highest 1 %** isolates the hot spots
+- Cut the image with the X, Y and Z cross-sections
 
 ---
 

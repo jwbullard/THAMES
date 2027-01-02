@@ -98,6 +98,12 @@ THAMES 1.0.0-alpha.5 - Release Notes
 
   36. **Hydration page: Clear All keeps the phases of the starting microstructure.** Clear All, and the checkbox on the "Microstructure Phases" heading, unchecked these phases in the list, although the run still used them. They now stay checked. The filter box also finds them and shows them in blue.
 
+  37. **Strain Energy 3D view works again.** It showed only the coordinate axes. It now opens with all voxels colored by their strain energy density, and the cross-section controls work. You can show all voxels or only those with the highest energy. Isosurface and Pixel Art never did anything in this view and are gone. The button now appears only if the run has a strain energy file.
+
+  38. **Strain energies are now correct (backend 6.0.13).** The file `energy.img` held only one of the shear terms, and so left out most of the energy. **Elastic moduli were never affected**, because they are calculated from the stresses. To correct the strain energy of an earlier run, run its elastic calculation again; the view shows a warning for the older files.
+
+  39. **Export View saves a file.** In both 3D viewers, this button asked for a file name but saved nothing.
+
 ### Known Limitations
 
   1. **Do not use sulfate attack or leaching simulations yet.** The THAMES interface does not offer them, but they can be started from the command line (simulation types 3 and 4). With adaptive time steps, simulated time jumps backward when the attack begins, and the pore solution can contain large amounts of sulfide or oxygen that should not be there. Results after the attack begins are not reliable. The program now prints a warning when one of these simulations starts, and records it in `run_metadata.json`. Ordinary hydration runs are not affected.

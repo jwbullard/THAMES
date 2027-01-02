@@ -1713,6 +1713,14 @@ are now wrong in the direction of complacency:
   elastic and sulfate-attack paths, not hydration — the hydration smoke fixture
   passes clean on the new DCH.
 
+**Updated 2027-01-01 (backend 6.0.13).** The energy itself was also wrong: the
+loops in `AppliedStrain::stress` and `ThermalStrain::stress` used `=` instead of
+`+=`, so only the last of 36 terms was kept. Fixed in both. One question is left
+for the sulfate-attack path: `ThermalStrain::stress` computes the energy from the
+total strain, but where a crystal expands, the elastic energy should use the
+total strain minus the expansion strain (`eigen_`), as the stresses there already
+do. Settle it with the index mismatch above.
+
 So the proper implementation needs to settle three things together, not just
 the index arithmetic: who owns the vector's shape (one writer, sized once from
 `nDC * nTp * nPp`), what the broadcast semantics are, and whether

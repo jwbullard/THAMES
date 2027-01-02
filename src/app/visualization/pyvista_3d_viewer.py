@@ -1935,6 +1935,7 @@ class PyVistaViewer3D(Gtk.Box):
             parent=self.get_toplevel(),
             action=Gtk.FileChooserAction.SAVE
         )
+        dialog.set_do_overwrite_confirmation(True)
         dialog.add_buttons(
             Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL,
             Gtk.STOCK_SAVE, Gtk.ResponseType.OK
@@ -1952,15 +1953,33 @@ class PyVistaViewer3D(Gtk.Box):
         dialog.add_filter(filter_jpg)
         
         response = dialog.run()
-        if response == Gtk.ResponseType.OK and hasattr(self, 'plotter'):
-            try:
-                filename = dialog.get_filename()
-                self.plotter.screenshot(filename, transparent_background=True)
-                self.logger.info(f"3D view exported to: {filename}")
-            except Exception as e:
-                self.logger.error(f"Failed to export 3D view: {e}")
-        
+        filename = dialog.get_filename() if response == Gtk.ResponseType.OK else None
         dialog.destroy()
+        if filename:
+            self._save_view(filename)
+
+    def _save_view(self, filename):
+        """Save the image now in the window as a PNG, or as a JPEG if so named."""
+        if filename.lower().endswith(('.jpg', '.jpeg')):
+            file_type = 'jpeg'
+        else:
+            file_type = 'png'
+            if not filename.lower().endswith('.png'):
+                filename += '.png'
+        try:
+            self.image_widget.get_pixbuf().savev(filename, file_type, [], [])
+            self.logger.info(f"3D view exported to: {filename}")
+        except Exception as e:
+            self.logger.error(f"Failed to export 3D view: {e}")
+            message = Gtk.MessageDialog(
+                transient_for=self.get_toplevel(),
+                message_type=Gtk.MessageType.ERROR,
+                buttons=Gtk.ButtonsType.OK,
+                text="The view could not be saved"
+            )
+            message.format_secondary_text(str(e))
+            message.run()
+            message.destroy()
     
     # Button click handlers with event isolation
     def _on_rotate_left_clicked(self, button):
