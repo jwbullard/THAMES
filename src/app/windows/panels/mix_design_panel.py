@@ -35,7 +35,6 @@ from app.services.mix_service import MixService, MixComponent, MixDesign
 from app.models.material_types import MaterialType
 from app.services.microstructure_service import MicrostructureParams, PhaseType
 from app.services.micgen_input_service import MicgenInputGenerationError, MicgenInputService
-from app.services.material_service import MaterialService
 from app.services.psd_data_service import PSDDataService
 from app.services.phase_color_service import PhaseColorService
 from app.services.phase_id_mapping_service import CLINKER_PHASES, PhaseIdMappingService
@@ -58,7 +57,7 @@ class MixDesignPanel(Gtk.Box):
         self.microstructure_service = self.service_container.microstructure_service
 
         # Initialize material and PSD services for micgen input generation
-        self.material_service = MaterialService(self.service_container.database_service)
+        self.material_service = self.service_container.material_service
         self.psd_service = PSDDataService(self.service_container.database_service)
         self.micgen_input_service = MicgenInputService(self.material_service, self.psd_service)
         self.phase_color_service = PhaseColorService()

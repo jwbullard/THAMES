@@ -332,7 +332,7 @@ Create Mix stops and explains why if:
 For each phase, configure:
 
 - **Phase name**: Select from the GEMS database (100 phases available)
-- **Mass fraction**: Percentage by mass (must sum to ≤100%)
+- **Mass fraction**: Percentage by mass (must sum to ≤100%). THAMES converts it to volume with the phase densities in the GEMS database when it makes a microstructure
 - **Kinetic model**: Thermodynamic (no dissolution), Parrot-Killoh, Standard, or Pozzolanic
 
 ![Phase Composition Editor](images/06-phase-composition-editor.png)

@@ -940,6 +940,35 @@ class MaterialService(BaseService[Material, MaterialCreate, MaterialUpdate]):
             self.logger.error(f"Failed to get clinker surface fractions: {e}")
             raise ServiceError(f"Failed to get surface fractions: {e}")
 
+    def get_phase_volume_fractions(self, material: Material) -> Dict[str, float]:
+        """
+        Volume fraction of each phase in the material's solid.
+
+        Materials store mass fractions. A light phase such as gypsum takes up more
+        volume than its mass fraction suggests, and a dense one such as ferrite less.
+        The phase densities come from the GEMS database.
+
+        Args:
+            material: The material, with its phases loaded
+
+        Returns:
+            Volume fractions by phase name. They add up to the same total as the
+            mass fractions.
+
+        Raises:
+            ServiceError: If the density of a phase is not known
+        """
+        masses = {p.gem_phase_name: p.mass_fraction for p in material.phases if p.mass_fraction > 0}
+        volumes = {}
+        for name, mass in masses.items():
+            density = self.gems_parser.get_phase_density(name) if self.gems_parser else None
+            if not density or density <= 0:
+                raise ServiceError(f"The density of '{name}' in '{material.name}' is not known, "
+                                   "so its volume cannot be calculated.")
+            volumes[name] = mass / density
+        scale = sum(masses.values()) / sum(volumes.values()) if volumes else 0.0
+        return {name: volume * scale for name, volume in volumes.items()}
+
     def get_clinker_data_owner_id(self, material_id: int) -> Optional[int]:
         """Find which material holds the clinker data that a material uses.
 

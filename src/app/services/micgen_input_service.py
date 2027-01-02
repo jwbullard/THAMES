@@ -506,6 +506,8 @@ class MicgenInputService:
             component_mass_frac = component['mass_fraction']
             component_vol_frac = component['volume_fraction']
 
+            volume_fractions = self.material_service.get_phase_volume_fractions(material)
+
             # Process each phase in this material
             for material_phase in material.phases:
                 phase_name = material_phase.gem_phase_name
@@ -521,9 +523,8 @@ class MicgenInputService:
                 # Calculate this material's contribution to this phase
                 phase_mass_in_component = material_phase.mass_fraction * component_mass_frac
 
-                # For volume fraction, we need to weight by the phase's fraction of the material
-                # Assuming phase mass fractions sum to 1.0 in the material
-                phase_vol_in_component = material_phase.mass_fraction * component_vol_frac
+                # The same for volume, with the phase's volume fraction in the material
+                phase_vol_in_component = volume_fractions.get(phase_name, 0.0) * component_vol_frac
 
                 # Add to aggregate
                 phase_aggregates[phase_name]['total_mass_fraction'] += phase_mass_in_component
@@ -1777,10 +1778,10 @@ class MicgenInputService:
         # Get volume fractions from the clinker material's phases
         clinker_material = self.material_service.get_by_id(clinker_ext.material_id)
         if clinker_material and clinker_material.phases:
-            for phase in clinker_material.phases:
-                phase_name = phase.gem_phase_name
+            volumes = self.material_service.get_phase_volume_fractions(clinker_material)
+            for phase_name, volume in volumes.items():
                 if phase_name in phase_fractions:
-                    phase_fractions[phase_name]['volume'] = phase.mass_fraction
+                    phase_fractions[phase_name]['volume'] = volume
 
         logger.debug(f"Extracted fractions for {len(phase_fractions)} clinker phases")
         return phase_fractions

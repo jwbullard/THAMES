@@ -74,6 +74,34 @@ class AddFromMaterialCase(unittest.TestCase):
         return values[::2], values[1::2]
 
 
+class TestPhaseVolumes(AddFromMaterialCase):
+    """Materials store mass fractions, but a microstructure is made of volumes."""
+
+    def test_volumes_give_back_the_masses(self):
+        material = self.service.get_by_name('cement133')
+        volumes = self.service.get_phase_volume_fractions(material)
+        masses = {p.gem_phase_name: p.mass_fraction for p in material.phases}
+        self.assertAlmostEqual(sum(volumes.values()), sum(masses.values()))
+        weights = {n: v * self.service.gems_parser.get_phase_density(n) for n, v in volumes.items()}
+        for name, weight in weights.items():
+            self.assertAlmostEqual(weight / sum(weights.values()),
+                                   masses[name] / sum(masses.values()))
+        self.assertGreater(volumes['Gypsum'], 1.3 * masses['Gypsum'])
+        self.assertLess(volumes['Ferrite'], 0.9 * masses['Ferrite'])
+
+    def test_micgen_gets_volumes(self):
+        volumes = self.service.get_phase_volume_fractions(self.service.get_by_name('cement133'))
+        lines = self.input_lines(('cement133', 1.0))
+        self.assertIn(f"{volumes['Gypsum'] / sum(volumes.values()):.6f}", lines)
+        self.assertAlmostEqual(self.distribution(lines)[0][3], volumes['Ferrite'], places=4)
+
+    def test_unknown_density_is_refused(self):
+        material = self.service.get_by_name('cement133')
+        self.service.gems_parser = None
+        with self.assertRaises(ServiceError):
+            self.service.get_phase_volume_fractions(material)
+
+
 class TestCreateMixChecks(AddFromMaterialCase):
 
     def make(self, name, phases):
@@ -90,7 +118,8 @@ class TestCreateMixChecks(AddFromMaterialCase):
         self.make('typed', [('Alite', 0.7), ('Belite', 0.2), ('Calcite', 0.1)])
         lines = self.input_lines(('typed', 1.0))
         self.assertEqual(lines[lines.index('4') + 2], '0.000000')    # no clinker to divide
-        self.assertEqual(lines[lines.index('4') + 6:][:3], ['3', '2', '0.700000'])
+        alite = self.service.get_phase_volume_fractions(self.service.get_by_name('typed'))['Alite']
+        self.assertEqual(lines[lines.index('4') + 6:][:3], ['3', '2', f'{alite:.6f}'])
         self.assertFalse([l for l in lines if l.startswith(str(self.folder))])
         self.assertIn("Alite and Belite in 'typed' will be placed as separate", self.note('typed'))
 
@@ -235,7 +264,8 @@ class TestAddFromMaterial(AddFromMaterialCase):
         volume0, surface0 = self.distribution(self.input_lines(('cement133', 1.0)))
         self.assertEqual(surface, surface0)
         for a, b in zip(volume, volume0):
-            self.assertAlmostEqual(a, 0.9 * b, places=5)
+            # micgen divides by the sums, so only the proportions matter
+            self.assertAlmostEqual(a / sum(volume), b / sum(volume0), places=5)
 
     def test_blend_does_not_depend_on_its_source(self):
         dialog = self.dialog()

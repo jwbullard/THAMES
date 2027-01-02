@@ -3153,16 +3153,9 @@ These files come from VCCTL and no page or menu opens them. Check each one befor
 
 ---
 
-### Mass fractions are used as volume fractions when a microstructure is made
+### LANDED 2027-01-01: Mass fractions were used as volume fractions when a microstructure was made
 
-**Kind.** Latent bug class. Found 2027-01-01 while testing Add from Material. From reading the code and from one generated paste; the effect on hydration results has not been measured.
-
-`micgen_input_service.py` uses each phase's **mass** fraction in its material as if it were the **volume** fraction, in two places:
-
-- `_aggregate_phases_by_name`: phase volume = material volume x phase mass fraction. This sets the volume of every phase in a material with more than one phase. Light phases get too little. Gypsum (2.3 g/cm3) in a cement of 3.15 would get only about 73 % of its proper volume, and so of its mass, which would leave the paste short of sulfate.
-- `_get_clinker_phase_fractions`: the clinker proportions for the DISTRIB step (`micgen.c` about line 4861). With GEMS densities, ferrite is about 19 % too high (relative) in cement133, belite 6 % too high, aluminate 4 % too low.
-
-**Fix.** Use volume = mass fraction x material density / phase density, with densities from the GEMS database. This changes every multi-phase material's microstructure, and so its hydration results, including sulfate-dependent ones. Measure the effect on one or two standard pastes first, and state the change in the release notes.
+Fixed in `micgen_input_service.py` with `MaterialService.get_phase_volume_fractions` (volume = mass / GEMS density). Every multi-phase material's microstructure changed slightly, so results are not comparable point by point with earlier versions. Calibrations made with older microstructures (setting times, percolation) used too little calcium sulfate.
 
 ---
 
@@ -3181,3 +3174,11 @@ micgen's DISTRIB step divides **every** alite voxel in the paste into the clinke
 If the backend stops while it is building the lattice, or with an out-of-range array access or a data error, the Operations page shows only "Process exited with code 1". The reason is in `<operation>_stderr.log`, but `run_metadata.json` stays at `in_progress`. In `thames.cc`, the `EOBException` and `DataException` handlers (about lines 368 and 798) print the error without calling `runmeta::finalize`, as the GEMS handler does.
 
 **Fix.** Call `runmeta::finalize(1, ...)` with the exception's details in those handlers (backend change, so a new backend version). The UI then shows the reason without further changes.
+
+---
+
+### GEMS failure at 1.5 h in one cement151 paste
+
+**Kind.** Latent bug class. Seen once, 2027-01-01, backend 6.0.13.
+
+A 100^3 cement151 paste (w/c 0.45, saturated, spheres, 298.15 K, micgen seed -3001, made with the old mass-as-volume amounts) stopped at 1.508 h after 50 GEMS failures in a row. Two pastes that differed only in the seed ran to 28 d, as did both pastes with corrected volumes. To reproduce it, make the paste with `phase.mass_fraction` in place of `get_phase_volume_fractions`.
