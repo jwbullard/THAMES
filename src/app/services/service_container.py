@@ -26,7 +26,6 @@ from app.services.grading_service import GradingService
 from app.services.directories_service import DirectoriesService
 from app.services.file_operations_service import FileOperationsService
 from app.services.operation_service import OperationService
-from app.services.export_service import ExportService
 from app.config.config_manager import ConfigManager
 # THAMES-specific services
 from app.services.material_service import MaterialService
@@ -76,7 +75,6 @@ class ServiceContainer:
         self._config_manager = None
         self._directories_service = None
         self._file_operations_service = None
-        self._export_service = None
         self._operation_service = None
         
         # Initialize business logic services
@@ -124,14 +122,6 @@ class ServiceContainer:
             self._file_operations_service = FileOperationsService(self.directories_service)
             self.logger.debug("File operations service created")
         return self._file_operations_service
-    
-    @property
-    def export_service(self) -> ExportService:
-        """Get export service instance."""
-        if self._export_service is None:
-            self._export_service = ExportService(self.file_operations_service)
-            self.logger.debug("Export service created")
-        return self._export_service
     
     @property
     def operation_service(self) -> OperationService:
@@ -280,7 +270,6 @@ class ServiceContainer:
         self._config_manager = None
         self._directories_service = None
         self._file_operations_service = None
-        self._export_service = None
         self._operation_service = None
         self._cement_service = None
         self._fly_ash_service = None

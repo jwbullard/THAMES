@@ -345,17 +345,13 @@ Filter materials by tag using the tag selector in the Materials panel.
 
 > **Note:** This feature is planned for a future release and is not yet available in the current version.
 
-#### Export (Future)
+#### Export
 
-1. Select a material in the list
-2. Click **Export**
-3. Choose a location and filename (`.json` format)
+1. Check the box beside each material you want to export
+2. Click **Export Selected**
+3. Choose a location and filename (`.csv` or `.json`)
 
-#### Import (Future)
-
-1. Click **Import**
-2. Select a `.json` material file
-3. The material is added to your database
+The file holds each material's name, type, specific gravity, dates and description. It does not include the phase composition or the particle size distribution.
 
 ---
 
@@ -1269,13 +1265,12 @@ Time(h),Phase1,Phase2,Phase3,...
 
 | Shortcut | Action |
 |----------|--------|
-| Ctrl+N | New material/mix design |
-| Ctrl+S | Save current item |
-| Ctrl+Z | Undo |
-| Ctrl+Shift+Z | Redo |
-| Ctrl+, | Open preferences |
-| R | Reset 3D view |
-| Space | Toggle animation playback |
+| F1 | Open this manual at the section for the current page |
+| F11 | Enter or leave fullscreen |
+| Ctrl+? | Show the list of keyboard shortcuts |
+| Ctrl+Q | Quit THAMES |
+
+On a Mac, use the Control key, not Command.
 
 ---
 

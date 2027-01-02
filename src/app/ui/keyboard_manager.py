@@ -76,267 +76,30 @@ class KeyboardManager(GObject.Object):
         self.logger.info("Keyboard manager initialized")
     
     def _setup_default_shortcuts(self) -> None:
-        """Setup default VCCTL keyboard shortcuts."""
-        
-        # File operations
-        self.register_shortcut(
-            'file_new', 'n', Gdk.ModifierType.CONTROL_MASK,
-            self._on_file_new, "New project", ShortcutCategory.FILE
-        )
-        
-        self.register_shortcut(
-            'file_open', 'o', Gdk.ModifierType.CONTROL_MASK,
-            self._on_file_open, "Open project", ShortcutCategory.FILE
-        )
-        
-        self.register_shortcut(
-            'file_save', 's', Gdk.ModifierType.CONTROL_MASK,
-            self._on_file_save, "Save project", ShortcutCategory.FILE
-        )
-        
-        self.register_shortcut(
-            'file_save_as', 's', Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK,
-            self._on_file_save_as, "Save project as...", ShortcutCategory.FILE
-        )
-        
-        # Edit operations
-        self.register_shortcut(
-            'edit_copy', 'c', Gdk.ModifierType.CONTROL_MASK,
-            self._on_edit_copy, "Copy", ShortcutCategory.EDIT
-        )
-        
-        self.register_shortcut(
-            'edit_paste', 'v', Gdk.ModifierType.CONTROL_MASK,
-            self._on_edit_paste, "Paste", ShortcutCategory.EDIT
-        )
-        
-        self.register_shortcut(
-            'edit_undo', 'z', Gdk.ModifierType.CONTROL_MASK,
-            self._on_edit_undo, "Undo", ShortcutCategory.EDIT
-        )
-        
-        self.register_shortcut(
-            'edit_redo', 'y', Gdk.ModifierType.CONTROL_MASK,
-            self._on_edit_redo, "Redo", ShortcutCategory.EDIT
-        )
-        
-        # View operations
-        self.register_shortcut(
-            'view_zoom_in', 'plus', Gdk.ModifierType.CONTROL_MASK,
-            self._on_view_zoom_in, "Zoom in", ShortcutCategory.VIEW
-        )
-        
-        self.register_shortcut(
-            'view_zoom_out', 'minus', Gdk.ModifierType.CONTROL_MASK,
-            self._on_view_zoom_out, "Zoom out", ShortcutCategory.VIEW
-        )
-        
-        self.register_shortcut(
-            'view_zoom_reset', '0', Gdk.ModifierType.CONTROL_MASK,
-            self._on_view_zoom_reset, "Reset zoom", ShortcutCategory.VIEW
-        )
-        
-        # Navigation
-        self.register_shortcut(
-            'nav_materials', '1', Gdk.ModifierType.CONTROL_MASK,
-            self._on_nav_materials, "Go to Materials panel", ShortcutCategory.NAVIGATION
-        )
-        
-        self.register_shortcut(
-            'nav_mix_design', '2', Gdk.ModifierType.CONTROL_MASK,
-            self._on_nav_mix_design, "Go to Mix Design panel", ShortcutCategory.NAVIGATION
-        )
-        
-        self.register_shortcut(
-            'nav_microstructure', '3', Gdk.ModifierType.CONTROL_MASK,
-            self._on_nav_microstructure, "Go to Microstructure panel", ShortcutCategory.NAVIGATION
-        )
-        
-        self.register_shortcut(
-            'nav_hydration', '4', Gdk.ModifierType.CONTROL_MASK,
-            self._on_nav_hydration, "Go to Hydration panel", ShortcutCategory.NAVIGATION
-        )
-        
-        self.register_shortcut(
-            'nav_operations', '5', Gdk.ModifierType.CONTROL_MASK,
-            self._on_nav_operations, "Go to Operations panel", ShortcutCategory.NAVIGATION
-        )
-        
-        # Help
-        self.register_shortcut(
-            'help_show', 'F1', Gdk.ModifierType(0),
-            self._on_show_help, "Show help", ShortcutCategory.HELP
-        )
-        
-        self.register_shortcut(
-            'help_shortcuts', 'question', Gdk.ModifierType.CONTROL_MASK,
-            self._on_show_shortcuts, "Show keyboard shortcuts", ShortcutCategory.HELP
-        )
-        
-        # Accessibility shortcuts
-        self.register_shortcut(
-            'accessibility_toggle', 'a', Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK,
-            self._on_toggle_accessibility, "Toggle accessibility mode", ShortcutCategory.VIEW
-        )
-        
-        self.register_shortcut(
-            'high_contrast_toggle', 'h', Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK,
-            self._on_toggle_high_contrast, "Toggle high contrast", ShortcutCategory.VIEW
-        )
-        
-        self.register_shortcut(
-            'file_import', 'i', Gdk.ModifierType.CONTROL_MASK,
-            self._on_file_import, "Import data", ShortcutCategory.FILE
-        )
-        
-        self.register_shortcut(
-            'file_export', 'e', Gdk.ModifierType.CONTROL_MASK,
-            self._on_file_export, "Export data", ShortcutCategory.FILE
-        )
-        
+        """Register the THAMES keyboard shortcuts.
+
+        Register only shortcuts that do something. A registered key is taken
+        from the whole window, so a shortcut on Ctrl+C, for example, would
+        stop copying from working in text boxes.
+        """
         self.register_shortcut(
             'file_quit', 'q', Gdk.ModifierType.CONTROL_MASK,
-            self._on_file_quit, "Quit application", ShortcutCategory.FILE
-        )
-        
-        # Edit operations
-        self.register_shortcut(
-            'edit_undo', 'z', Gdk.ModifierType.CONTROL_MASK,
-            self._on_edit_undo, "Undo", ShortcutCategory.EDIT
-        )
-        
-        self.register_shortcut(
-            'edit_redo', 'y', Gdk.ModifierType.CONTROL_MASK,
-            self._on_edit_redo, "Redo", ShortcutCategory.EDIT
-        )
-        
-        self.register_shortcut(
-            'edit_cut', 'x', Gdk.ModifierType.CONTROL_MASK,
-            self._on_edit_cut, "Cut", ShortcutCategory.EDIT
-        )
-        
-        self.register_shortcut(
-            'edit_copy', 'c', Gdk.ModifierType.CONTROL_MASK,
-            self._on_edit_copy, "Copy", ShortcutCategory.EDIT
-        )
-        
-        self.register_shortcut(
-            'edit_paste', 'v', Gdk.ModifierType.CONTROL_MASK,
-            self._on_edit_paste, "Paste", ShortcutCategory.EDIT
-        )
-        
-        self.register_shortcut(
-            'edit_select_all', 'a', Gdk.ModifierType.CONTROL_MASK,
-            self._on_edit_select_all, "Select all", ShortcutCategory.EDIT
-        )
-        
-        self.register_shortcut(
-            'edit_find', 'f', Gdk.ModifierType.CONTROL_MASK,
-            self._on_edit_find, "Find", ShortcutCategory.EDIT
-        )
-        
-        self.register_shortcut(
-            'edit_preferences', 'comma', Gdk.ModifierType.CONTROL_MASK,
-            self._on_edit_preferences, "Preferences", ShortcutCategory.EDIT
-        )
-        
-        # View operations
-        self.register_shortcut(
-            'view_zoom_in', 'plus', Gdk.ModifierType.CONTROL_MASK,
-            self._on_view_zoom_in, "Zoom in", ShortcutCategory.VIEW
-        )
-        
-        self.register_shortcut(
-            'view_zoom_out', 'minus', Gdk.ModifierType.CONTROL_MASK,
-            self._on_view_zoom_out, "Zoom out", ShortcutCategory.VIEW
-        )
-        
-        self.register_shortcut(
-            'view_zoom_reset', '0', Gdk.ModifierType.CONTROL_MASK,
-            self._on_view_zoom_reset, "Reset zoom", ShortcutCategory.VIEW
+            self._on_file_quit, "Quit THAMES", ShortcutCategory.FILE
         )
         
         self.register_shortcut(
             'view_fullscreen', 'F11', Gdk.ModifierType(0),
-            self._on_view_fullscreen, "Toggle fullscreen", ShortcutCategory.VIEW
+            self._on_view_fullscreen, "Enter or leave fullscreen", ShortcutCategory.VIEW
         )
         
         self.register_shortcut(
-            'view_refresh', 'F5', Gdk.ModifierType(0),
-            self._on_view_refresh, "Refresh view", ShortcutCategory.VIEW
-        )
-        
-        # Navigation shortcuts
-        self.register_shortcut(
-            'nav_next_tab', 'Tab', Gdk.ModifierType.CONTROL_MASK,
-            self._on_nav_next_tab, "Next tab", ShortcutCategory.NAVIGATION
+            'help_page', 'F1', Gdk.ModifierType(0),
+            self._on_help_page, "User Manual section for this page", ShortcutCategory.HELP
         )
         
         self.register_shortcut(
-            'nav_prev_tab', 'Tab', Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK,
-            self._on_nav_prev_tab, "Previous tab", ShortcutCategory.NAVIGATION
-        )
-        
-        self.register_shortcut(
-            'nav_materials', '1', Gdk.ModifierType.CONTROL_MASK,
-            self._on_nav_materials, "Materials panel", ShortcutCategory.NAVIGATION
-        )
-        
-        self.register_shortcut(
-            'nav_mix_design', '2', Gdk.ModifierType.CONTROL_MASK,
-            self._on_nav_mix_design, "Mix design panel", ShortcutCategory.NAVIGATION
-        )
-        
-        self.register_shortcut(
-            'nav_microstructure', '3', Gdk.ModifierType.CONTROL_MASK,
-            self._on_nav_microstructure, "Microstructure panel", ShortcutCategory.NAVIGATION
-        )
-        
-        self.register_shortcut(
-            'nav_hydration', '4', Gdk.ModifierType.CONTROL_MASK,
-            self._on_nav_hydration, "Hydration panel", ShortcutCategory.NAVIGATION
-        )
-        
-        self.register_shortcut(
-            'nav_file_management', '5', Gdk.ModifierType.CONTROL_MASK,
-            self._on_nav_file_management, "File management panel", ShortcutCategory.NAVIGATION
-        )
-        
-        self.register_shortcut(
-            'nav_operations', '6', Gdk.ModifierType.CONTROL_MASK,
-            self._on_nav_operations, "Operations monitoring panel", ShortcutCategory.NAVIGATION
-        )
-        
-        # Operation shortcuts
-        self.register_shortcut(
-            'op_run_simulation', 'F9', Gdk.ModifierType(0),
-            self._on_op_run_simulation, "Run simulation", ShortcutCategory.OPERATION
-        )
-        
-        self.register_shortcut(
-            'op_stop_simulation', 'F10', Gdk.ModifierType(0),
-            self._on_op_stop_simulation, "Stop simulation", ShortcutCategory.OPERATION
-        )
-        
-        self.register_shortcut(
-            'op_pause_simulation', 'F8', Gdk.ModifierType(0),
-            self._on_op_pause_simulation, "Pause simulation", ShortcutCategory.OPERATION
-        )
-        
-        # Help shortcuts
-        self.register_shortcut(
-            'help_shortcuts', 'F1', Gdk.ModifierType(0),
+            'help_shortcuts', 'question', Gdk.ModifierType.CONTROL_MASK,
             self._on_help_shortcuts, "Show keyboard shortcuts", ShortcutCategory.HELP
-        )
-        
-        self.register_shortcut(
-            'help_about', 'F1', Gdk.ModifierType.SHIFT_MASK,
-            self._on_help_about, "About VCCTL", ShortcutCategory.HELP
-        )
-        
-        self.register_shortcut(
-            'help_documentation', 'F12', Gdk.ModifierType(0),
-            self._on_help_documentation, "Documentation", ShortcutCategory.HELP
         )
     
     def register_shortcut(self, 
@@ -538,12 +301,8 @@ class KeyboardManager(GObject.Object):
             parts.append("Enter")
         elif key_name == "space":
             parts.append("Space")
-        elif key_name == "comma":
-            parts.append(",")
-        elif key_name == "plus":
-            parts.append("+")
-        elif key_name == "minus":
-            parts.append("-")
+        elif key_name == "question":
+            parts.append("?")
         else:
             parts.append(key_name.upper())
         
@@ -551,160 +310,24 @@ class KeyboardManager(GObject.Object):
     
     # Default shortcut handlers
     
-    def _on_file_new(self) -> None:
-        """Handle file new shortcut."""
-        self.logger.info("File new shortcut activated")
         # Implementation depends on main window structure
-    
-    def _on_file_open(self) -> None:
-        """Handle file open shortcut."""
-        self.logger.info("File open shortcut activated")
-    
-    def _on_file_save(self) -> None:
-        """Handle file save shortcut."""
-        self.logger.info("File save shortcut activated")
-    
-    def _on_file_save_as(self) -> None:
-        """Handle file save as shortcut."""
-        self.logger.info("File save as shortcut activated")
-    
-    def _on_file_import(self) -> None:
-        """Handle file import shortcut."""
-        self.logger.info("File import shortcut activated")
-    
-    def _on_file_export(self) -> None:
-        """Handle file export shortcut."""
-        self.logger.info("File export shortcut activated")
     
     def _on_file_quit(self) -> None:
         """Handle file quit shortcut."""
         self.main_window.close()
     
-    def _on_edit_undo(self) -> None:
-        """Handle edit undo shortcut."""
-        self.logger.info("Edit undo shortcut activated")
-    
-    def _on_edit_redo(self) -> None:
-        """Handle edit redo shortcut."""
-        self.logger.info("Edit redo shortcut activated")
-    
-    def _on_edit_cut(self) -> None:
-        """Handle edit cut shortcut."""
-        self.logger.info("Edit cut shortcut activated")
-    
-    def _on_edit_copy(self) -> None:
-        """Handle edit copy shortcut."""
-        self.logger.info("Edit copy shortcut activated")
-    
-    def _on_edit_paste(self) -> None:
-        """Handle edit paste shortcut."""
-        self.logger.info("Edit paste shortcut activated")
-    
-    def _on_edit_select_all(self) -> None:
-        """Handle edit select all shortcut."""
-        self.logger.info("Edit select all shortcut activated")
-    
-    def _on_edit_find(self) -> None:
-        """Handle edit find shortcut."""
-        self.logger.info("Edit find shortcut activated")
-    
-    def _on_edit_preferences(self) -> None:
-        """Handle edit preferences shortcut."""
-        self.logger.info("Edit preferences shortcut activated")
-    
-    def _on_view_zoom_in(self) -> None:
-        """Handle view zoom in shortcut."""
-        self.logger.info("View zoom in shortcut activated")
-    
-    def _on_view_zoom_out(self) -> None:
-        """Handle view zoom out shortcut."""
-        self.logger.info("View zoom out shortcut activated")
-    
-    def _on_view_zoom_reset(self) -> None:
-        """Handle view zoom reset shortcut."""
-        self.logger.info("View zoom reset shortcut activated")
-    
     def _on_view_fullscreen(self) -> None:
         """Handle view fullscreen shortcut (same toggle as View → Fullscreen)."""
         self.main_window.toggle_fullscreen()
     
-    def _on_view_refresh(self) -> None:
-        """Handle view refresh shortcut."""
-        self.logger.info("View refresh shortcut activated")
-    
-    def _on_nav_next_tab(self) -> None:
-        """Handle navigation next tab shortcut."""
-        self.logger.info("Navigation next tab shortcut activated")
-    
-    def _on_nav_prev_tab(self) -> None:
-        """Handle navigation previous tab shortcut."""
-        self.logger.info("Navigation previous tab shortcut activated")
-    
-    def _on_nav_materials(self) -> None:
-        """Handle navigation to materials panel."""
-        self.logger.info("Navigation to materials panel")
-    
-    def _on_nav_mix_design(self) -> None:
-        """Handle navigation to mix design panel."""
-        self.logger.info("Navigation to mix design panel")
-    
-    def _on_nav_microstructure(self) -> None:
-        """Handle navigation to microstructure panel."""
-        self.logger.info("Navigation to microstructure panel")
-    
-    def _on_nav_hydration(self) -> None:
-        """Handle navigation to hydration panel."""
-        self.logger.info("Navigation to hydration panel")
-    
-    def _on_nav_file_management(self) -> None:
-        """Handle navigation to file management panel."""
-        self.logger.info("Navigation to file management panel")
-    
-    def _on_nav_operations(self) -> None:
-        """Handle navigation to operations panel."""
-        self.logger.info("Navigation to operations panel")
-    
-    def _on_op_run_simulation(self) -> None:
-        """Handle run simulation shortcut."""
-        self.logger.info("Run simulation shortcut activated")
-    
-    def _on_op_stop_simulation(self) -> None:
-        """Handle stop simulation shortcut."""
-        self.logger.info("Stop simulation shortcut activated")
-    
-    def _on_op_pause_simulation(self) -> None:
-        """Handle pause simulation shortcut."""
-        self.logger.info("Pause simulation shortcut activated")
+    def _on_help_page(self) -> None:
+        """Open the User Manual at the current page's section."""
+        self.main_window.show_page_help()
     
     def _on_help_shortcuts(self) -> None:
         """Handle help shortcuts shortcut."""
         self.show_shortcuts_dialog()
     
-    def _on_help_about(self) -> None:
-        """Handle help about shortcut."""
-        self.logger.info("Help about shortcut activated")
-    
-    def _on_help_documentation(self) -> None:
-        """Handle help documentation shortcut."""
-        self.logger.info("Help documentation shortcut activated")
-    
-    def _on_show_help(self) -> None:
-        """Handle show help shortcut."""
-        self.logger.info("Show help shortcut activated")
-    
-    def _on_show_shortcuts(self) -> None:
-        """Handle show shortcuts shortcut."""
-        self.show_shortcuts_dialog()
-    
-    def _on_toggle_accessibility(self) -> None:
-        """Handle toggle accessibility mode shortcut."""
-        self.logger.info("Toggle accessibility mode shortcut activated")
-    
-    def _on_toggle_high_contrast(self) -> None:
-        """Handle toggle high contrast shortcut."""
-        self.logger.info("Toggle high contrast shortcut activated")
-
-
 def create_keyboard_manager(main_window: Gtk.ApplicationWindow) -> KeyboardManager:
     """Create and configure keyboard manager."""
     return KeyboardManager(main_window)

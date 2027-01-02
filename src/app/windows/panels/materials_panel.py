@@ -158,33 +158,6 @@ class MaterialsPanel(Gtk.Box):
         self.add_button.get_style_context().add_class("suggested-action")
         controls_box.pack_start(self.add_button, False, False, 0)
         
-        # Import/Export buttons
-        io_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=5)
-        io_box.get_style_context().add_class("linked")
-        
-        self.import_button = Gtk.Button(label="Import")
-        import_icon = create_icon_image("folder--open", 16)
-        self.import_button.set_image(import_icon)
-        self.import_button.set_always_show_image(True)
-        self.import_button.set_tooltip_text("Import materials from file")
-        io_box.pack_start(self.import_button, False, False, 0)
-        
-        # Panel-level Export button intentionally hidden. The MaterialTable
-        # widget already exposes its own "Export Selected" button which is
-        # wired to a working save dialog. The panel-level wrapper here was
-        # a no-op (handler did `pass`) and only confused testers. To restore
-        # it, give it real behavior in _on_export_clicked and unhide.
-        self.export_button = Gtk.Button(label="Export")
-        export_icon = create_icon_image("save", 16)
-        self.export_button.set_image(export_icon)
-        self.export_button.set_always_show_image(True)
-        self.export_button.set_tooltip_text("Export materials to file")
-        self.export_button.set_no_show_all(True)
-        self.export_button.hide()
-        io_box.pack_start(self.export_button, False, False, 0)
-        
-        controls_box.pack_start(io_box, False, False, 0)
-        
         header_box.pack_start(controls_box, False, False, 0)
         
         # Filter panel (initially hidden)
@@ -388,8 +361,6 @@ class MaterialsPanel(Gtk.Box):
         self.search_entry.connect('search-changed', self._on_search_changed)
         self.filter_button.connect('toggled', self._on_filter_toggled)
         self.add_button.connect('clicked', self._on_add_material_clicked)
-        self.import_button.connect('clicked', self._on_import_clicked)
-        self.export_button.connect('clicked', self._on_export_clicked)
         
         # Filter controls
         self.tag_combo.connect('changed', self._on_filter_changed)
@@ -505,22 +476,6 @@ class MaterialsPanel(Gtk.Box):
 
         if response == Gtk.ResponseType.OK and material_type:
             self._show_material_dialog(material_type)
-    
-    def _on_import_clicked(self, button) -> None:
-        """Handle import button click."""
-        # TODO: Implement material import
-        self.main_window.update_status("Material import functionality will be implemented", "info", 3)
-    
-    def _on_export_clicked(self, button) -> None:
-        """Handle export button click."""
-        # Use the table's export functionality
-        selected_materials = self.material_table.get_selected_materials()
-        if selected_materials:
-            # Export selected materials
-            pass  # The table handles this
-        else:
-            # Export all materials
-            self.main_window.update_status("Export all materials functionality will be implemented", "info", 3)
     
     def _on_material_selected(self, table, material_data) -> None:
         """Handle material selection from table."""

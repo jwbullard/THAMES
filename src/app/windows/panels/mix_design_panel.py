@@ -268,11 +268,6 @@ class MixDesignPanel(Gtk.Box):
         add_button.connect('clicked', self._on_add_component_clicked)
         header_box.pack_start(add_button, False, False, 0)
         
-        normalize_button = Gtk.Button(label="Normalize")
-        normalize_button.set_tooltip_text("Normalize mass fractions to sum to 100%")
-        normalize_button.connect('clicked', self._on_normalize_clicked)
-        header_box.pack_start(normalize_button, False, False, 0)
-        
         powder_box.pack_start(header_box, False, False, 0)
         
         # Scrolled window for components
@@ -455,12 +450,6 @@ class MixDesignPanel(Gtk.Box):
         self.validate_button.set_always_show_image(True)
         button_box.pack_start(self.validate_button, False, False, 0)
         
-        self.export_button = Gtk.Button(label="Export")
-        export_icon = create_icon_image("export", 16)
-        self.export_button.set_image(export_icon)
-        self.export_button.set_always_show_image(True)
-        button_box.pack_start(self.export_button, False, False, 0)
-        
         actions_box.pack_end(button_box, False, False, 0)
         
         self.pack_start(actions_box, False, False, 0)
@@ -567,7 +556,6 @@ class MixDesignPanel(Gtk.Box):
         # Action buttons
         self.create_mix_button.connect('clicked', self._on_create_mix_clicked)
         self.validate_button.connect('clicked', self._on_validate_clicked)
-        self.export_button.connect('clicked', self._on_export_clicked)
         
         # Microstructure parameter signals
         self.system_size_x_spin.connect('value-changed', self._on_system_size_changed)
@@ -800,11 +788,6 @@ class MixDesignPanel(Gtk.Box):
         
         if self.auto_calculate_enabled:
             self._trigger_calculation()
-    
-    def _on_normalize_clicked(self, button) -> None:
-        """Handle normalize button click - not applicable for absolute masses."""
-        self.main_window.update_status("Normalization not applicable for absolute masses (kg)", "info", 3)
-    
     
     def _on_component_mass_changed(self, spin, row_data) -> None:
         """Handle component mass change."""
@@ -1111,11 +1094,6 @@ class MixDesignPanel(Gtk.Box):
     def _on_validate_clicked(self, button) -> None:
         """Handle validate button click."""
         self._perform_validation()
-    
-    def _on_export_clicked(self, button) -> None:
-        """Handle export button click."""
-        # TODO: Implement mix export
-        self.main_window.update_status("Mix export will be implemented", "info", 3)
     
     def _on_fine_aggregate_changed(self, combo) -> None:
         """Handle fine aggregate selection change."""

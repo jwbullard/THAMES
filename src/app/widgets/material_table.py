@@ -166,14 +166,6 @@ class MaterialTable(Gtk.Box):
         self.items_combo.set_active_id("50")
         view_box.pack_start(self.items_combo, False, False, 0)
         
-        # Column visibility
-        self.columns_button = Gtk.MenuButton()
-        self.columns_button.set_label("Columns")
-        columns_icon = create_icon_image("list", 16)
-        self.columns_button.set_image(columns_icon)
-        self.columns_button.set_always_show_image(True)
-        view_box.pack_start(self.columns_button, False, False, 0)
-        
         toolbar_box.pack_end(view_box, False, False, 0)
         
         # Refresh button

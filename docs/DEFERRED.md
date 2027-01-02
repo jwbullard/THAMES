@@ -3122,3 +3122,31 @@ Clinker MgO is released into the Periclase component (`impurityDCID_[2]` in `Kin
 - `tests/test_hydration_ui_components.py`: `test_suggested_products_for_slag` and `test_all_products_have_gems_name_match`
 
 They fail the same way before and after backend 6.0.12. Check each one: it may be outdated, or it may show a real fault.
+
+---
+
+### Delete old interface code that nothing opens
+
+**Kind.** Release hygiene. Found 2027-01-01 while removing the controls that did nothing.
+
+These files come from VCCTL and no page or menu opens them. Check each one before deleting it.
+
+- `windows/panels/`: `hydration_panel.py`, `aggregate_panel.py`, `microstructure_panel.py`, `file_management_panel.py`
+- `windows/dialogs/file_operations_dialog.py` and `services/file_operations_service.py`. Import Data used the dialog; now only `file_management_panel.py` and `utils/integration_tests.py` use them.
+- `main_window.py`: `_initialize_complex_widgets`, `_create_placeholder_tabs`, `_create_microstructure_tab`, `_create_file_management_tab`
+- `widgets/file_browser.py`, `carbon_icon_browser.py`, `microstructure_phases_editor.py`, `utils/operation_handlers.py`, and the `.vcctl_backup`, `.vcctl_original` and `.backup_save_removal` copies
+
+---
+
+### Mix Design: "Scale to 1 kg binder" button
+
+**Kind.** Interface improvement, not a fix. Asked for by Jeff 2027-01-01, after the Normalize button, which did nothing, was removed. Not for alpha.5.
+
+**What it would do.** Multiply every mass in the mix by the same factor, so that the powder components sum to 1 kg. For example, 3 kg cement + 1 kg fly ash + 1.6 kg water becomes 0.75 + 0.25 + 0.40. The replacement levels and the w/b ratio can then be read directly, and mixes are easier to compare.
+
+**Points to get right.**
+
+- Scale the water and both aggregate masses by the same factor as the powders. The proportions, and so the simulation, must not change.
+- While the masses are being set, switch off the automatic water and w/b calculation (`auto_calculate_enabled` in `mix_design_panel.py`), so that it does not change the water partway through.
+- The mass fields hold a fixed number of decimals, so scaling rounds small components. Check that a component of a few tenths of a percent keeps its fraction.
+- Do nothing, and say why, when the powder mass is zero.

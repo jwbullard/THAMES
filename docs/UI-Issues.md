@@ -276,16 +276,16 @@ Tick items in the sections below as they land; this triage list is the order.
 
 ## Stubs visible in the UI
 
-- ≡ File → New Project / Open Project (:500, :527)
-- Materials → Import (materials_panel.py:511); cement details image "temporarily disabled" (:1699)
-- Mix Design → Export (mix_design_panel.py:1080)
+- ✅ *(removed 2027-01-01, alpha.5)* ≡ File → New Project / Open Project (:500, :527)
+- ✅ *(removed 2027-01-01, alpha.5)* Materials → Import (materials_panel.py:511). Still open: cement details image "temporarily disabled" (:1699)
+- ✅ *(removed 2027-01-01, alpha.5)* Mix Design → Export (mix_design_panel.py:1080)
 - Operations → Export Logs (:3680); Start opens a generic dialog that bypasses the panels (:3724)
-- Keyboard shortcuts: nearly all registered shortcuts only log (ui/keyboard_manager.py:554-708); dialog not in any menu
+- ✅ *(removed 2027-01-01, alpha.5)* Keyboard shortcuts: nearly all registered shortcuts only log (ui/keyboard_manager.py:554-708); dialog not in any menu
 
 ## Stale text
 
 - Home: "Key Features" and "Getting Started" are VCCTL-era wording (main_window.py:979-1033). Getting Started skips Hydration and Elastic Moduli; mentions "Project Management".
-- Operations → Results Analysis sub-tab: "genmic", "VCCTL Operations Results Analysis Report" (:5169, :5346)
+- ✅ *(removed 2027-01-01, alpha.5)* Operations → Results Analysis sub-tab: "genmic", "VCCTL Operations Results Analysis Report" (:5169, :5346)
 - Hydration and Operations panels lack the (i) help button the other panels have
 
 ## Seen in the Ep 3 take (2026-10-22)
@@ -296,7 +296,7 @@ Tick items in the sections below as they land; this triage list is the order.
 
 ## Materials tab (found while scripting Ep 4, 2026-10-22)
 
-- **Columns** button has no menu attached — does nothing (widgets/material_table.py:170-175)
+- ✅ *(removed 2027-01-01, alpha.5)* **Columns** button has no menu attached — does nothing (widgets/material_table.py:170-175)
 - **Type** column and details pane say "thames" for every material (material_table.py:457; materials_panel.py:722, :1232)
 - Header subtitle says it manages aggregates; aggregates are only on Mix Design (materials_panel.py:127; `AggregatePanel` never added)
 - Search placeholder says "name, type, or properties"; it matches name and tags only (material_table.py:516-521)
@@ -312,8 +312,8 @@ Tick items in the sections below as they land; this triage list is the order.
 
 - (Not a bug — corrected 2026-10-23: aggregate mass > 0 makes micgen add a 2-voxel aggregate slab at X/2 for the ITZ, by design; aggregate masses, grading and air feed the Elastic Moduli calculation. Air is excluded from the paste microstructure on purpose.) Possible UI improvement: say so near the aggregate controls, since nothing on screen explains what aggregate mass does to the microstructure.
 - **Total Volume Fraction** uses hard-coded SG 3.15/2.65, normalized → always ~1.000
-- **Normalize** button is a stub ("not applicable for absolute masses") (mix_design_panel.py:811)
-- **Export** stub confirmed (:1078-1081)
+- ✅ *(removed 2027-01-01, alpha.5)* **Normalize** button is a stub ("not applicable for absolute masses") (mix_design_panel.py:811)
+- ✅ *(removed 2027-01-01, alpha.5)* **Export** stub confirmed (:1078-1081)
 - W/B tooltip "Water mass / Powder mass" vs Water Mass tooltip "Binder = Paste = Powder + Water" — contradictory
 - Voxel budget "Exceeds limit (27,000,000 max)" is advisory only; blank until a size changes
 - Empty Mix Name passes the name check, then fails at auto-save with "❌ Auto-save failed!"

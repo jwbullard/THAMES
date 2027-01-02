@@ -15,7 +15,7 @@ gi.require_version('Gtk', '3.0')
 from gi.repository import Gtk, GObject
 
 from .theme_manager import ThemeManager, get_theme_manager, ColorScheme
-from .keyboard_manager import KeyboardManager, create_keyboard_manager, ShortcutCategory
+from .keyboard_manager import KeyboardManager, create_keyboard_manager
 from .accessibility_manager import AccessibilityManager, create_accessibility_manager, AccessibilityLevel
 from .responsive_layout import ResponsiveLayoutManager, create_responsive_layout_manager, ScreenSize
 
@@ -105,9 +105,6 @@ class UIPolishManager(GObject.Object):
         if self.theme_manager and self.scientific_mode:
             self.theme_manager.set_color_scheme(ColorScheme.SCIENTIFIC)
         
-        # Register scientific application shortcuts
-        self._register_scientific_shortcuts()
-        
         # Setup scientific data display accessibility
         self._setup_scientific_accessibility()
         
@@ -116,42 +113,6 @@ class UIPolishManager(GObject.Object):
         
         # Setup professional interactions
         self._setup_professional_interactions()
-    
-    def _register_scientific_shortcuts(self) -> None:
-        """Register scientific application specific shortcuts."""
-        if not self.keyboard_manager:
-            return
-        
-        try:
-            # Scientific data shortcuts
-            from gi.repository import Gdk
-            
-            # Quick access to data tables
-            self.keyboard_manager.register_shortcut(
-                'sci_data_table', 't', Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK,
-                self._show_data_table, "Show data table", ShortcutCategory.VIEW
-            )
-            
-            # Export current view
-            self.keyboard_manager.register_shortcut(
-                'sci_export_view', 'e', Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK,
-                self._export_current_view, "Export current view", ShortcutCategory.FILE
-            )
-            
-            # Toggle scientific notation
-            self.keyboard_manager.register_shortcut(
-                'sci_notation', 'n', Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK,
-                self._toggle_scientific_notation, "Toggle scientific notation", ShortcutCategory.VIEW
-            )
-            
-            # Quick calculation mode
-            self.keyboard_manager.register_shortcut(
-                'sci_calculator', 'c', Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK,
-                self._open_calculator, "Open calculator", ShortcutCategory.OPERATION
-            )
-            
-        except Exception as e:
-            self.logger.error(f"Failed to register scientific shortcuts: {e}")
     
     def _setup_scientific_accessibility(self) -> None:
         """Setup accessibility features specific to scientific applications."""
@@ -436,26 +397,12 @@ class UIPolishManager(GObject.Object):
             # Audio feedback would be implemented here
             pass
     
-    # Scientific application specific handlers
-    
-    def _show_data_table(self) -> None:
-        """Show scientific data table."""
-        self.logger.info("Showing scientific data table")
         # Implementation would show/focus the data table panel
     
-    def _export_current_view(self) -> None:
-        """Export current view to scientific format."""
-        self.logger.info("Exporting current view")
         # Implementation would export current data/view
     
-    def _toggle_scientific_notation(self) -> None:
-        """Toggle scientific notation display."""
-        self.logger.info("Toggling scientific notation")
         # Implementation would toggle number formatting
     
-    def _open_calculator(self) -> None:
-        """Open scientific calculator."""
-        self.logger.info("Opening scientific calculator")
         # Implementation would open calculator dialog
     
     # Public interface methods

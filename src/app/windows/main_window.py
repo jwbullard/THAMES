@@ -10,8 +10,7 @@ import logging
 import threading
 import time
 import webbrowser
-from datetime import datetime
-from typing import TYPE_CHECKING, Optional, Dict, Any
+from typing import TYPE_CHECKING, Optional
 import json
 from pathlib import Path
 
@@ -191,31 +190,6 @@ class VCCTLMainWindow(Gtk.ApplicationWindow):
     def _create_app_menu(self, menu_button: Gtk.MenuButton) -> None:
         """Create the application menu."""
         menu = Gtk.Menu()
-        
-        # File section
-        file_section = Gtk.MenuItem(label="File")
-        file_submenu = Gtk.Menu()
-        
-        new_project_item = Gtk.MenuItem(label="New Project")
-        new_project_item.connect('activate', self._on_new_project_clicked)
-        file_submenu.append(new_project_item)
-        
-        open_project_item = Gtk.MenuItem(label="Open Project")
-        open_project_item.connect('activate', self._on_open_project_clicked)
-        file_submenu.append(open_project_item)
-        
-        file_submenu.append(Gtk.SeparatorMenuItem())
-        
-        import_item = Gtk.MenuItem(label="Import Data")
-        import_item.connect('activate', self._on_import_clicked)
-        file_submenu.append(import_item)
-        
-        export_item = Gtk.MenuItem(label="Export Data")
-        export_item.connect('activate', self._on_export_clicked)
-        file_submenu.append(export_item)
-        
-        file_section.set_submenu(file_submenu)
-        menu.append(file_section)
         
         # Tools section
         tools_section = Gtk.MenuItem(label="Tools")
@@ -512,190 +486,6 @@ class VCCTLMainWindow(Gtk.ApplicationWindow):
         except Exception as e:
             self.logger.error(f"Failed to show preferences dialog: {e}")
             self.update_status(f"Error opening preferences: {str(e)}", "error", 5)
-    
-    def _on_new_project_clicked(self, widget: Gtk.Widget) -> None:
-        """Handle new project menu item."""
-        # TODO: Implement new project dialog
-        self.update_status("New project functionality will be implemented", "info", 3)
-    
-    def _on_open_project_clicked(self, widget: Gtk.Widget) -> None:
-        """Handle open project menu item."""
-        # TODO: Implement open project dialog
-        dialog = Gtk.FileChooserDialog(
-            title="Open THAMES Project",
-            parent=self,
-            action=Gtk.FileChooserAction.OPEN
-        )
-        dialog.add_button(Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL)
-        dialog.add_button(Gtk.STOCK_OPEN, Gtk.ResponseType.OK)
-
-        # Add file filters
-        filter_thames = Gtk.FileFilter()
-        filter_thames.set_name("THAMES Projects")
-        filter_thames.add_pattern("*.thames")
-        dialog.add_filter(filter_thames)
-        
-        filter_all = Gtk.FileFilter()
-        filter_all.set_name("All Files")
-        filter_all.add_pattern("*")
-        dialog.add_filter(filter_all)
-        
-        response = dialog.run()
-        if response == Gtk.ResponseType.OK:
-            filename = dialog.get_filename()
-            self.update_status(f"Would open project: {filename}", "info", 3)
-        
-        dialog.destroy()
-    
-    def _on_import_clicked(self, widget: Gtk.Widget) -> None:
-        """Handle import data menu item."""
-        from app.windows.dialogs import show_import_dialog
-        results = show_import_dialog(self)
-        if results:
-            self.update_status(f"Imported {len(results)} materials", "success", 3)
-        else:
-            self.update_status("Import cancelled", "info", 2)
-    
-    def _on_export_clicked(self, widget: Gtk.Widget) -> None:
-        """Handle export data menu item."""
-        try:
-            # Gather project data from all panels
-            project_data = self._gather_project_data()
-            
-            # Show advanced export dialog
-            from app.windows.dialogs import show_advanced_export_dialog
-            dialog = show_advanced_export_dialog(self, project_data)
-            
-            # Connect to completion signal
-            dialog.connect('export-completed', self._on_export_completed)
-            
-        except Exception as e:
-            self.logger.error(f"Failed to start export: {e}")
-            self.update_status(f"Export error: {str(e)}", "error", 5)
-    
-    def _gather_project_data(self) -> Dict[str, Any]:
-        """Gather comprehensive project data for export."""
-        project_data = {
-            'project_name': 'THAMES Project',
-            'thames_version': self.app.app_version,
-            'author': 'THAMES User',
-            'project_description': 'THAMES simulation project with cement hydration and microstructure analysis.',
-            'generated_timestamp': datetime.now().isoformat(),
-            'materials': {},
-            'mix_design': {},
-            'microstructure': {},
-            'hydration': {},
-            'parameters': {},
-            'results': {},
-            'plot_paths': []
-        }
-        
-        try:
-            # Get data from each panel if available
-            if hasattr(self, 'materials_panel'):
-                # Get materials data
-                materials_data = self._get_materials_data()
-                if materials_data:
-                    project_data['materials'] = materials_data
-            
-            if hasattr(self, 'mix_design_panel'):
-                # Get mix design data
-                mix_data = self._get_mix_design_data()
-                if mix_data:
-                    project_data['mix_design'] = mix_data
-            
-            if hasattr(self, 'microstructure_panel'):
-                # Get microstructure parameters
-                micro_data = self._get_microstructure_data()
-                if micro_data:
-                    project_data['microstructure'] = micro_data
-            
-            if hasattr(self, 'hydration_panel'):
-                # Get hydration parameters
-                hydration_data = self._get_hydration_data()
-                if hydration_data:
-                    project_data['hydration'] = hydration_data
-            
-            # Get general parameters
-            project_data['parameters'] = {
-                'simulation_type': 'microstructure_analysis',
-                'analysis_date': datetime.now().strftime('%Y-%m-%d'),
-                'software_version': project_data['thames_version']
-            }
-            
-            # Mock results for demonstration
-            project_data['results'] = {
-                'degree_of_hydration': {'value': 0.65, 'unit': '-'},
-                'compressive_strength': {'value': 35.2, 'unit': 'MPa'},
-                'porosity': {'value': 0.15, 'unit': '-'},
-                'permeability': {'value': 1.2e-12, 'unit': 'm²'}
-            }
-            
-        except Exception as e:
-            self.logger.warning(f"Could not gather all project data: {e}")
-        
-        return project_data
-    
-    def _get_materials_data(self) -> Dict[str, Any]:
-        """Get materials data from materials panel."""
-        # This would extract data from the materials panel
-        # For now, return sample data
-        return {
-            'cement': {
-                'cement_type': 'Type I Portland Cement',
-                'specific_surface_area': 350.0,
-                'density': 3.15,
-                'phase_composition': {
-                    'C3S': 55.0,
-                    'C2S': 20.0,
-                    'C3A': 8.0,
-                    'C4AF': 9.0
-                }
-            },
-            'aggregates': [
-                {
-                    'name': 'Fine Aggregate',
-                    'aggregate_type': 'Sand',
-                    'density': 2.65,
-                    'absorption': 1.2
-                }
-            ]
-        }
-    
-    def _get_mix_design_data(self) -> Dict[str, Any]:
-        """Get mix design data from mix panel."""
-        return {
-            'cement': {'amount': 350.0, 'unit': 'kg/m³'},
-            'water': {'amount': 175.0, 'unit': 'kg/m³'},
-            'fine_aggregate': {'amount': 650.0, 'unit': 'kg/m³'},
-            'coarse_aggregate': {'amount': 1200.0, 'unit': 'kg/m³'},
-            'water_cement_ratio': {'amount': 0.5, 'unit': '-'}
-        }
-    
-    def _get_microstructure_data(self) -> Dict[str, Any]:
-        """Get microstructure data from microstructure panel."""
-        return {
-            'system_size': {'value': 100, 'unit': 'voxels'},
-            'resolution': {'value': 1.0, 'unit': 'μm/voxel'},
-            'aggregate_volume_fraction': {'value': 0.6, 'unit': '-'},
-            'paste_volume_fraction': {'value': 0.4, 'unit': '-'}
-        }
-    
-    def _get_hydration_data(self) -> Dict[str, Any]:
-        """Get hydration data from hydration panel."""
-        return {
-            'simulation_time': {'value': 28.0, 'unit': 'days'},
-            'temperature': {'value': 20.0, 'unit': '°C'},
-            'relative_humidity': {'value': 95.0, 'unit': '%'},
-            'aging_mode': 'isothermal'
-        }
-    
-    def _on_export_completed(self, dialog, success: bool, message: str):
-        """Handle export completion."""
-        if success:
-            self.update_status("Export completed successfully", "success", 3)
-        else:
-            self.update_status(f"Export failed: {message}", "error", 5)
     
     def _on_fullscreen_clicked(self, widget: Gtk.Widget) -> None:
         """View → Fullscreen menu item."""
@@ -1459,30 +1249,27 @@ This GTK3 desktop application provides an intuitive interface for:</span>
         response = about_dialog.run()
         about_dialog.destroy()
     
+    def show_page_help(self) -> None:
+        """Open the User Manual at the current page's section (F1).
+
+        The section is the same one the page's (i) button opens, found by the
+        current page's panel class; otherwise the manual opens at the top.
+        """
+        from app.help.panel_help_button import PANEL_DOCUMENTATION_MAP
+        from app.help.documentation_viewer import get_documentation_viewer
+        page = self.notebook.get_nth_page(self.notebook.get_current_page())
+        anchor = PANEL_DOCUMENTATION_MAP.get(type(page).__name__) if page else None
+        self.logger.info(
+            f"F1 help: tab {self.notebook.get_current_page()} "
+            f"'{self.get_current_tab_name()}' ({type(page).__name__}) -> {anchor}")
+        viewer = get_documentation_viewer()
+        if anchor:
+            viewer.open_section(anchor, self)
+        else:
+            viewer.open_user_guide(parent_window=self)
+
     def _setup_help_system_integration(self):
         """Setup help system integration."""
-        # Connect F1 key to help
-        def on_key_press(widget, event):
-            if event.keyval == Gdk.KEY_F1:
-                # Same User Manual section as the page's (i) button, found by
-                # the current page's panel class; the manual top otherwise.
-                from app.help.panel_help_button import PANEL_DOCUMENTATION_MAP
-                from app.help.documentation_viewer import get_documentation_viewer
-                page = self.notebook.get_nth_page(self.notebook.get_current_page())
-                anchor = PANEL_DOCUMENTATION_MAP.get(type(page).__name__) if page else None
-                self.logger.info(
-                    f"F1 help: tab {self.notebook.get_current_page()} "
-                    f"'{self.get_current_tab_name()}' ({type(page).__name__}) -> {anchor}")
-                viewer = get_documentation_viewer()
-                if anchor:
-                    viewer.open_section(anchor, self)
-                else:
-                    viewer.open_user_guide(parent_window=self)
-                return True
-            return False
-        
-        self.connect("key-press-event", on_key_press)
-        
         # Apply tooltips to all panels
         if hasattr(self, 'tooltip_manager'):
             for panel_name, panel in self.panels.items():

@@ -104,6 +104,12 @@ THAMES 1.0.0-alpha.5 - Release Notes
 
   39. **Export View saves a file.** In both 3D viewers, this button asked for a file name but saved nothing.
 
+  40. **Controls that did nothing are gone.** These are File → New Project, Open Project, Import Data and Export Data; Import and Columns on the Materials page; and Normalize and Export on the Mix Design page. To export materials, check them in the table and use Export Selected. It writes the name, specific gravity, dates and description, not the composition.
+
+  41. **Keyboard shortcuts: only the working ones remain.** They are F1 (User Manual section for the page), F11 (fullscreen), Ctrl+? (list of shortcuts) and Ctrl+Q (quit). The others only wrote a line to the log. Ctrl+C, Ctrl+V, Ctrl+X, Ctrl+A and Ctrl+Z were among them, which could stop copy, paste and undo from working in text boxes on Windows. Those keys now go to the text box.
+
+  42. **Operations page: the Results Analysis tab is gone.** It looked for your runs in the wrong folder, so its numbers were usually zero or unknown. To remove old runs, select them in the list and use Delete.
+
 ### Known Limitations
 
   1. **Do not use sulfate attack or leaching simulations yet.** The THAMES interface does not offer them, but they can be started from the command line (simulation types 3 and 4). With adaptive time steps, simulated time jumps backward when the attack begins, and the pore solution can contain large amounts of sulfide or oxygen that should not be there. Results after the attack begins are not reliable. The program now prints a warning when one of these simulations starts, and records it in `run_metadata.json`. Ordinary hydration runs are not affected.
