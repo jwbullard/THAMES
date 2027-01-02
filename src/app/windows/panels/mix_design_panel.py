@@ -469,6 +469,11 @@ class MixDesignPanel(Gtk.Box):
             for material_type in MaterialType:
                 self.material_lists[material_type] = self.mix_service.get_compatible_materials(material_type)
             
+            # This runs on every visit to the page, so keep the aggregates
+            # that are already chosen.
+            chosen_fine = self.fine_agg_combo.get_active_id()
+            chosen_coarse = self.coarse_agg_combo.get_active_id()
+
             # Populate aggregate combo boxes with filtered lists
             # Fine aggregate combo - only fine aggregates (type = 2)
             self.fine_agg_combo.remove_all()
@@ -481,7 +486,8 @@ class MixDesignPanel(Gtk.Box):
             # orphan-aggregate warning dialog to fire on every Portland-only
             # mix because fine_aggregate_name was persisted while mass = 0.
             # Users creating concrete mixes must now explicitly pick one.
-            self.fine_agg_combo.set_active(0)
+            if not (chosen_fine and self.fine_agg_combo.set_active_id(chosen_fine)):
+                self.fine_agg_combo.set_active(0)
 
             # Coarse aggregate combo - only coarse aggregates (type = 1)
             self.coarse_agg_combo.remove_all()
@@ -490,7 +496,8 @@ class MixDesignPanel(Gtk.Box):
             for aggregate_name in sorted(coarse_aggregates):
                 self.coarse_agg_combo.append(aggregate_name, aggregate_name)
             # Default to the placeholder; same rationale as fine aggregate above.
-            self.coarse_agg_combo.set_active(0)
+            if not (chosen_coarse and self.coarse_agg_combo.set_active_id(chosen_coarse)):
+                self.coarse_agg_combo.set_active(0)
             
             self.logger.info("Loaded material lists for mix design")
 

@@ -8,8 +8,6 @@ filtering, pagination, and export capabilities.
 
 import gi
 import logging
-import csv
-import json
 from typing import TYPE_CHECKING, Optional, Dict, Any, List, Callable, Tuple
 from enum import Enum
 from pathlib import Path
@@ -147,6 +145,9 @@ class MaterialTable(Gtk.Box):
         self.bulk_export_button.set_sensitive(False)
         export_icon = create_icon_image("save", 16)
         self.bulk_export_button.set_image(export_icon)
+        self.bulk_export_button.set_tooltip_text(
+            "Save the checked materials to a file that can be imported "
+            "into THAMES on another computer")
         bulk_box.pack_start(self.bulk_export_button, False, False, 0)
         
         toolbar_box.pack_start(bulk_box, False, False, 0)
@@ -670,11 +671,11 @@ class MaterialTable(Gtk.Box):
             self._delete_selected_materials()
     
     def _on_bulk_export_clicked(self, button) -> None:
-        """Handle bulk export button click."""
-        if not self.selected_materials:
+        """Ask for a file name, then export the selected materials to it."""
+        selected = [m for m in self.materials_data if m['data'].id in self.selected_materials]
+        if not selected:
             return
         
-        # Show export dialog
         dialog = Gtk.FileChooserDialog(
             title="Export Selected Materials",
             parent=self.main_window,
@@ -682,24 +683,23 @@ class MaterialTable(Gtk.Box):
         )
         dialog.add_button(Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL)
         dialog.add_button(Gtk.STOCK_SAVE, Gtk.ResponseType.OK)
-        
-        # Add file filters
-        csv_filter = Gtk.FileFilter()
-        csv_filter.set_name("CSV Files")
-        csv_filter.add_pattern("*.csv")
-        dialog.add_filter(csv_filter)
+        dialog.set_do_overwrite_confirmation(True)
+        if len(selected) == 1:
+            suggested = ''.join('-' if c in '/\\:*?"<>|' else c for c in selected[0]['name'])
+        else:
+            suggested = "THAMES-materials"
+        dialog.set_current_name(f"{suggested}.json")
         
         json_filter = Gtk.FileFilter()
-        json_filter.set_name("JSON Files")
+        json_filter.set_name("THAMES materials (*.json)")
         json_filter.add_pattern("*.json")
         dialog.add_filter(json_filter)
         
         response = dialog.run()
-        if response == Gtk.ResponseType.OK:
-            filename = dialog.get_filename()
-            self._export_selected_materials(filename)
-        
+        filename = dialog.get_filename()
         dialog.destroy()
+        if response == Gtk.ResponseType.OK and filename:
+            self._export_selected_materials(filename)
     
     def _on_items_per_page_changed(self, combo) -> None:
         """Handle items per page combo change."""
@@ -926,75 +926,30 @@ class MaterialTable(Gtk.Box):
             self.main_window.update_status(f"Error deleting materials: {e}", "error", 5)
     
     def _export_selected_materials(self, filename: str) -> None:
-        """Export selected materials to file."""
+        """Export everything about the selected materials to a file."""
+        file_path = Path(filename)
         try:
-            # Get selected material data
-            selected_data = []
-            for material_id in self.selected_materials:
-                for material in self.materials_data:
-                    if material['data'].id == material_id:
-                        selected_data.append(material)
-                        break
-            
-            file_path = Path(filename)
-            # If the user typed a name with no extension, default to CSV so
-            # the export silently succeeds instead of erroring with
-            # "Unsupported file format".
-            if file_path.suffix == '':
-                file_path = file_path.with_suffix('.csv')
-
-            if file_path.suffix.lower() == '.csv':
-                self._export_to_csv(selected_data, file_path)
-            elif file_path.suffix.lower() == '.json':
-                self._export_to_json(selected_data, file_path)
-            else:
-                raise ValueError(
-                    f"Unsupported export format '{file_path.suffix}'. Use .csv or .json."
-                )
-            
-            self.main_window.update_status(f"Exported {len(selected_data)} materials to {file_path.name}", "success", 3)
-            
+            if file_path.suffix.lower() != '.json':
+                file_path = file_path.with_name(file_path.name + '.json')
+                # The file dialog asked about replacing the name without .json.
+                if file_path.exists():
+                    raise ValueError(f"{file_path.name} already exists. Choose another name.")
+            count = get_service_container().material_transfer_service.export_materials(
+                self.selected_materials, file_path)
+            noun = "material" if count == 1 else "materials"
+            self.main_window.update_status(f"Exported {count} {noun} to {file_path.name}", "success", 5)
         except Exception as e:
             self.logger.error(f"Error exporting materials: {e}")
-            self.main_window.update_status(f"Error exporting materials: {e}", "error", 5)
-    
-    def _export_to_csv(self, materials: List[Dict], file_path: Path) -> None:
-        """Export materials to CSV format."""
-        with open(file_path, 'w', newline='', encoding='utf-8') as csvfile:
-            writer = csv.writer(csvfile)
-            
-            # Write header
-            writer.writerow(['Name', 'Type', 'Specific Gravity', 'Created Date', 'Modified Date', 'Description'])
-            
-            # Write data
-            for material in materials:
-                writer.writerow([
-                    material['name'],
-                    material['type'],
-                    material['specific_gravity'],
-                    material['created_date'],
-                    material['modified_date'],
-                    material['description']
-                ])
-    
-    def _export_to_json(self, materials: List[Dict], file_path: Path) -> None:
-        """Export materials to JSON format."""
-        export_data = []
-        
-        for material in materials:
-            # Create a serializable version of the material data
-            material_dict = {
-                'name': material['name'],
-                'type': material['type'],
-                'specific_gravity': material['specific_gravity'],
-                'created_date': material['created_date'],
-                'modified_date': material['modified_date'],
-                'description': material['description']
-            }
-            export_data.append(material_dict)
-        
-        with open(file_path, 'w', encoding='utf-8') as jsonfile:
-            json.dump(export_data, jsonfile, indent=2, ensure_ascii=False)
+            error_dialog = Gtk.MessageDialog(
+                transient_for=self.main_window,
+                modal=True,
+                message_type=Gtk.MessageType.ERROR,
+                buttons=Gtk.ButtonsType.OK,
+                text="The materials were not exported"
+            )
+            error_dialog.format_secondary_text(str(e))
+            error_dialog.run()
+            error_dialog.destroy()
     
     # Public API methods
     def apply_filters(self, filters: Dict[str, Any]) -> None:

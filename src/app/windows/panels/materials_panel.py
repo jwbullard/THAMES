@@ -7,6 +7,7 @@ Provides comprehensive materials management interface with tabbed views for diff
 
 import gi
 import logging
+from pathlib import Path
 from typing import TYPE_CHECKING, Optional, Dict, Any, List
 
 gi.require_version('Gtk', '3.0')
@@ -157,6 +158,15 @@ class MaterialsPanel(Gtk.Box):
         self.add_button.set_always_show_image(True)
         self.add_button.get_style_context().add_class("suggested-action")
         controls_box.pack_start(self.add_button, False, False, 0)
+        
+        # Import button
+        self.import_button = Gtk.Button(label="Import")
+        import_icon = create_icon_image("folder--open", 16)
+        self.import_button.set_image(import_icon)
+        self.import_button.set_always_show_image(True)
+        self.import_button.set_tooltip_text(
+            "Add materials from a file written by Export Selected")
+        controls_box.pack_start(self.import_button, False, False, 0)
         
         header_box.pack_start(controls_box, False, False, 0)
         
@@ -361,6 +371,7 @@ class MaterialsPanel(Gtk.Box):
         self.search_entry.connect('search-changed', self._on_search_changed)
         self.filter_button.connect('toggled', self._on_filter_toggled)
         self.add_button.connect('clicked', self._on_add_material_clicked)
+        self.import_button.connect('clicked', self._on_import_clicked)
         
         # Filter controls
         self.tag_combo.connect('changed', self._on_filter_changed)
@@ -476,6 +487,71 @@ class MaterialsPanel(Gtk.Box):
 
         if response == Gtk.ResponseType.OK and material_type:
             self._show_material_dialog(material_type)
+    
+    def _on_import_clicked(self, button) -> None:
+        """Ask for a file, then import its materials."""
+        dialog = Gtk.FileChooserDialog(
+            title="Import Materials",
+            parent=self.main_window,
+            action=Gtk.FileChooserAction.OPEN
+        )
+        dialog.add_button(Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL)
+        dialog.add_button(Gtk.STOCK_OPEN, Gtk.ResponseType.OK)
+        json_filter = Gtk.FileFilter()
+        json_filter.set_name("THAMES materials (*.json)")
+        json_filter.add_pattern("*.json")
+        dialog.add_filter(json_filter)
+        
+        response = dialog.run()
+        filename = dialog.get_filename()
+        dialog.destroy()
+        if response == Gtk.ResponseType.OK and filename:
+            self._import_materials(filename)
+    
+    def _import_materials(self, filename: str) -> None:
+        """Import the materials in a file, and tell the user what was added."""
+        result = None
+        try:
+            result = self.service_container.material_transfer_service.import_materials(Path(filename))
+        except Exception as e:
+            self.logger.error(f"Error importing materials: {e}")
+            message_type = Gtk.MessageType.ERROR
+            title = "The import did not finish"
+            text = str(e)
+        
+        # Refresh after an error too: some materials may have been saved.
+        self.material_table.refresh_data()
+        self._load_initial_data()
+        if hasattr(self.main_window, 'mix_design_panel'):
+            self.main_window.mix_design_panel.refresh_material_lists()
+        
+        if result is not None:
+            count = len(result.imported)
+            title = f"Imported {count} material{'' if count == 1 else 's'}"
+            self.main_window.update_status(title, "success", 5)
+            message_type = Gtk.MessageType.WARNING if result.notes else Gtk.MessageType.INFO
+            new_names = {new for _, new in result.renamed}
+            lines = [name for name in result.imported if name not in new_names]
+            lines += [f"{new}  (in the file: {old})" for old, new in result.renamed]
+            if len(lines) > 20:
+                lines = lines[:20] + [f"... and {len(lines) - 20} more"]
+            text = "\n".join(lines)
+            if result.renamed:
+                text += ("\n\nA material gets a new name if its name is already in use here "
+                         "or has characters that are not allowed in file names.")
+            if result.notes:
+                text += "\n\n" + "\n".join(result.notes)
+        
+        message = Gtk.MessageDialog(
+            transient_for=self.main_window,
+            modal=True,
+            message_type=message_type,
+            buttons=Gtk.ButtonsType.OK,
+            text=title
+        )
+        message.format_secondary_text(text)
+        message.run()
+        message.destroy()
     
     def _on_material_selected(self, table, material_data) -> None:
         """Handle material selection from table."""

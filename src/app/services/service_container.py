@@ -29,6 +29,7 @@ from app.services.operation_service import OperationService
 from app.config.config_manager import ConfigManager
 # THAMES-specific services
 from app.services.material_service import MaterialService
+from app.services.material_transfer_service import MaterialTransferService
 from app.services.mix_design_service import MixDesignService
 
 
@@ -256,6 +257,16 @@ class ServiceContainer:
             self._material_service = MaterialService(self.db_service, gems_data_dir)
             self.logger.debug("Material service created")
         return self._material_service
+
+    @property
+    def material_transfer_service(self) -> MaterialTransferService:
+        """Get a service that exports and imports materials.
+
+        Made anew each time, because the list of installed particle shape sets
+        can change while THAMES runs (they are unpacked on the first launch).
+        """
+        return MaterialTransferService(
+            self.material_service, self.microstructure_service.get_supported_shape_sets())
 
     @property
     def mix_design_service(self) -> MixDesignService:

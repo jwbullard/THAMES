@@ -349,9 +349,19 @@ Filter materials by tag using the tag selector in the Materials panel.
 
 1. Check the box beside each material you want to export
 2. Click **Export Selected**
-3. Choose a location and filename (`.csv` or `.json`)
+3. Choose a location and filename
 
-The file holds each material's name, type, specific gravity, dates and description. It does not include the phase composition or the particle size distribution.
+The `.json` file holds everything THAMES stores about each material: its properties, tags, phase composition, particle size distribution and, for materials with clinker, the surface fractions and correlation data. Use it to move materials to another computer or to share them. Kinetic parameters are not included, because they are set for each hydration run.
+
+#### Import
+
+1. Click **Import** at the top of the page
+2. Choose a file made with **Export Selected**
+
+- THAMES checks the whole file first. If anything in it is wrong, no material is added, and a message names the problem.
+- Your own materials are never changed. If a name is already in use, the imported material gets `-01`, `-02` and so on added to its name.
+- Imported materials can be edited, even if the original was read-only.
+- If a material uses a particle shape set that is not installed on your computer, a message says so.
 
 ---
 
