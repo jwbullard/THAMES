@@ -114,6 +114,13 @@ THAMES 1.0.0-alpha.5 - Release Notes
 
   44. **Mix Design page: the chosen aggregates are kept.** If you chose a fine or coarse aggregate and then visited another page, the choice was lost when you came back, although its mass stayed. The mix then failed validation.
 
+  45. **Add from Material works with cements.** In earlier versions, a material made from a cement with Add from Material did not get the cement's clinker data. Create Mix gave no error, and the microstructure had all of its clinker as alite, with no belite, aluminate or ferrite. Now the clinker data is copied and the specific gravity is recalculated. **If you made a material this way in an earlier version, make it again, and repeat any simulations that used it.** Duplicates of a cement were not affected.
+
+  46. **Pure clinker phases can be mixed as separate particles.** A material with clinker phases typed in by hand, such as 70 % alite and 30 % belite, is now placed like limestone or gypsum: every particle is a single phase. Earlier versions made all of it alite, with no error. Create Mix says so before it starts. It stops with an explanation if a cement has lost its surface fractions or correlation data, or if a cement and separate clinker phases are in the same mix.
+
+  47. **ma157 is complete in older databases.** If you first installed THAMES before May 2026, the built-in cement ma157 had no clinker surface fractions in your database. They are filled in when this version first starts.
+  48. **A paste with only clinker phases can be hydrated.** Hydration stopped at once with "Process exited with code 1" when the starting microstructure had no other solid, such as gypsum or limestone. Mixes made with earlier versions now work too, without being made again.
+
 ### Known Limitations
 
   1. **Do not use sulfate attack or leaching simulations yet.** The THAMES interface does not offer them, but they can be started from the command line (simulation types 3 and 4). With adaptive time steps, simulated time jumps backward when the attack begins, and the pore solution can contain large amounts of sulfide or oxygen that should not be there. Results after the attack begins are not reliable. The program now prints a warning when one of these simulations starts, and records it in `run_metadata.json`. Ordinary hydration runs are not affected.

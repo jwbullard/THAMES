@@ -227,7 +227,7 @@ The total empty pore volume is monotonic throughout: ChemicalShrinkage(volfrac) 
 
 - **Visible in recorded episodes:** Home page wording; stubs (New/Open Project, Import, Export, Normalize, Export Logs, Operations Start); keyboard shortcuts; Results Analysis sub-tab wording; (i) help buttons; "1 files"; all Materials-tab items; Mix Design Total Volume Fraction, W/B tooltip conflict, voxel-budget message, Create Mix disabling, subtitle and VCCTL names, PSD-class warning; page-wide tooltips / "?" icons.
 - **Cement Type dropdown redesign** (complete lists vs add-ons) and **hydrotalcite in the suggested lists**. Ep 6 shows the current behavior and the "12 products" count, and Ep 7's magnesium teaching moment needs hydrotalcite off by default. Keep `SO4_CO3_AFt` (thaumasite precursor) in the Limestone list until then, since Ep 6 unchecks it on camera.
-- **"Add from Material" composites:** fix or remove.
+- **"Add from Material" composites:** *fixed 2027-01-01* (clinker data copied, SG recalculated, labeled as ground together; clinker phases without clinker data become separate particles, with a note in Create Mix).
 - **Load from previous: choose a starting age;** restart needs a backend decision (`docs/DEFERRED.md`).
 - **Results viewer:** y-axis units instead of "Value", InitialSet/FinalSet out of Phase Volumes (Ep 7 uses them), display names instead of GEMS names, no pre-checked variables, **heat release and rate plots** (Enthalpy item; Ep 7 says "a coming version").
 - **Investigate:** THAMES goes unresponsive after a display-scaling change.
@@ -324,7 +324,9 @@ Tick items in the sections below as they land; this triage list is the order.
 - PSD classes under 0.5 voxel are silently dropped (micgen_input_service.py:883-914) — worth a UI warning
 - Phases missing from the phase mapping are silently skipped (:1133-1135)
 
-## Composite materials via "Add from Material" (raised 2026-10-28, code reading only — not tried in the app)
+## Composite materials via "Add from Material" (raised 2026-10-28; FIXED 2027-01-01)
+
+*What it really did: Create Mix gave no error, and all of the clinker became alite.*
 
 Decision for the THAMES session: **fix it or remove the button** from the Materials page. Jeff's question: can a viewer make a blended powder (e.g. 0.9 MyCement + 0.1 MyLimestone) as one material in the Materials tab, then use it alone in Mix Design, and get the same result as adding the two components in Mix Design?
 

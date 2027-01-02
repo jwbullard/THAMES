@@ -308,7 +308,24 @@ The Phase Composition Editor allows you to define the mineralogical composition 
 #### Adding Phases
 
 1. Click **Add Phase** to add individual phases
-2. Or click **Add from Material** to copy phases from an existing material (useful for building cements from clinkers)
+2. Or click **Add from Material** to add all the phases of an existing material, scaled by a mass fraction (useful for building cements from clinkers, or interground cements)
+
+Add from Material makes one powder, as if the materials were ground together:
+
+- All the phases share the particle size distribution and particle shape that you set for the new material. To blend separate powders, each with its own size distribution, add them as separate components on the Mix Design page instead.
+- If the source is a cement or a clinker, its surface fractions and correlation data are copied too. A material can have clinker from only one source.
+- The specific gravity is recalculated from the phases.
+
+#### Clinker particles and separate particles
+
+In a cement, each clinker particle contains several phases. THAMES makes such particles only for cements and clinkers, which have surface fractions and correlation data.
+
+If you type in clinker phases yourself with **Add Phase**, they are placed like limestone or gypsum: every particle is a single phase. Use this for pure alite, or for a mix of pure alite and belite. Create Mix tells you before it starts. Phases in one material share its particle size distribution, so make two materials if the sizes differ.
+
+Create Mix stops and explains why if:
+
+- a cement or clinker has lost its surface fractions or correlation data
+- a mix has both a cement and a material with separate clinker phases
 
 #### Phase Properties
 
@@ -343,7 +360,7 @@ Filter materials by tag using the tag selector in the Materials panel.
 
 ### 4.5 Importing and Exporting Materials
 
-> **Note:** This feature is planned for a future release and is not yet available in the current version.
+> **Note:** Export Selected and Import are available from version 1.0.0-alpha.5.
 
 #### Export
 

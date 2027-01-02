@@ -14,7 +14,9 @@ Run with: python -m pytest tests/test_phase_id_mapping_service.py -v
 Or simply: python tests/test_phase_id_mapping_service.py
 """
 
+import json
 import sys
+import tempfile
 from pathlib import Path
 
 # Add src to path for imports
@@ -334,6 +336,49 @@ class TestPhaseIdMappingService(unittest.TestCase):
         print(f"✓ Partial clinker test passed")
         print(f"  Even with only Belite+Aluminate, all 6 clinker IDs reserved")
         print(f"  Gypsum={gypsum_id}")
+
+
+class TestClinkerOnlyMicrostructure(unittest.TestCase):
+    """The backend stops if the phase IDs of a hydration run have a gap."""
+
+    def hydration_ids(self, voxels, mapping, remap=True):
+        """Phase IDs of a hydration run that starts from this microstructure."""
+        from app.services.hydration_input_service import HydrationInputConfig, HydrationInputService
+        with tempfile.TemporaryDirectory() as folder:
+            image = Path(folder) / 'mix.img'
+            image.write_text('#THAMES:Version: 5.2\n#THAMES:X_Size: 2\n#THAMES:Y_Size: 2\n'
+                             '#THAMES:Z_Size: 2\n#THAMES:Image_Resolution: 1.00\n'
+                             + ''.join(f'{v}\n' for v in voxels))
+            (Path(folder) / 'mix_phase_mapping.json').write_text(
+                json.dumps({'operation_name': 'mix', 'phase_id_mapping': mapping.to_dict()}))
+            if remap:
+                PhaseIdMappingService().remap_to_sequential(
+                    image, Path(folder) / 'mix_phase_mapping.json')
+            service = HydrationInputService()
+            result = service._create_phase_mapping(
+                [], HydrationInputConfig(hydration_products=['CSHQ', 'Portlandite']),
+                service._load_existing_phase_mapping(image))
+        return result.gem_to_micro
+
+    def clinker_mapping(self, *phases):
+        return PhaseIdMappingService().create_mapping_from_mix(
+            [{'material_name': 'm', 'phases': [{'gem_phase_name': p, 'mass_fraction': 0.5}
+                                               for p in phases]}],
+            include_hydration_products=False)
+
+    def test_alite_and_belite(self):
+        ids = self.hydration_ids([1, 1, 1, 2, 2, 3, 3, 1], self.clinker_mapping('Alite', 'Belite'))
+        self.assertEqual(ids, {'VOID': 0, 'Electrolyte': 1, 'Alite': 2, 'Belite': 3,
+                               'CSHQ': 4, 'Portlandite': 5})
+
+    def test_mapping_saved_by_an_earlier_version(self):
+        ids = self.hydration_ids([1, 1, 1, 2, 2, 3, 3, 1],
+                                 self.clinker_mapping('Alite', 'Belite'), remap=False)
+        self.assertEqual(sorted(ids.values()), list(range(10)))
+
+    def test_every_clinker_phase_and_nothing_else(self):
+        ids = self.hydration_ids([1, 1, 2, 3, 4, 5, 6, 7], self.clinker_mapping(*CLINKER_PHASES))
+        self.assertEqual(sorted(ids.values()), list(range(10)))
 
 
 def run_tests():

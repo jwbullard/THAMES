@@ -175,6 +175,8 @@ class MicgenInputService:
         logger.info(f"Generating micgen input file for mix design: {mix_design.name}")
 
         try:
+            self.check_clinker_data(mix_design.components)
+
             # Step 1: Create phase ID mapping
             phase_mapping = self._create_phase_mapping(mix_design, include_aggregate=add_aggregate_slab)
 
@@ -1098,6 +1100,7 @@ class MicgenInputService:
         - The combined volume fraction includes all 6 phases
         - The PSD is the cement's PSD (clinker phases share the same PSD)
         - Later, DISTRIB transforms Alite particles into individual clinker phases
+        - Without clinker data they are not combined: each is added like any other phase
 
         Non-clinker phases (Gypsum, Hemihydrate, etc.) are added individually.
 
@@ -1121,8 +1124,14 @@ class MicgenInputService:
         clinker_contributions = []
         clinker_phase_names = set(CLINKER_PHASES)
 
+        # check_clinker_data() has made sure that a mix never has both kinds
+        has_clinker_data = any(
+            c['is_clinker']
+            for name in clinker_phase_names & phase_aggregates.keys()
+            for c in phase_aggregates[name]['contributions'])
+
         for phase_name in list(phase_aggregates.keys()):
-            if phase_name in clinker_phase_names:
+            if has_clinker_data and phase_name in clinker_phase_names:
                 aggregate = phase_aggregates[phase_name]
                 clinker_volume_fraction += aggregate['total_volume_fraction']
                 clinker_contributions.extend(aggregate['contributions'])
@@ -1501,53 +1510,111 @@ class MicgenInputService:
         logger.debug(f"Generated input lines for {num_phases} phases")
         return lines
 
+    def check_clinker_data(self, components: List[Dict]) -> Optional[str]:
+        """
+        Decide how the clinker phases of a mix will be placed.
+
+        With clinker data (surface fractions and correlation data), micgen makes
+        clinker particles that each contain several phases: it places all of the
+        clinker as Alite, then divides it. A material that was never given such
+        data, such as a mix of pure alite and belite, is treated like limestone
+        or gypsum instead: every particle is a single phase.
+
+        Args:
+            components: The components of the mix, each with a 'material_id'
+
+        Returns:
+            A note for the user if a material has several clinker phases that
+            will be placed as separate particles, otherwise None
+
+        Raises:
+            MicgenInputGenerationError: If the phases cannot be placed correctly
+        """
+        # Import here to avoid circular dependency
+        from app.widgets.material_selector import MaterialSelector
+
+        with_data = []     # names of materials with clinker data
+        separate = {}      # name -> clinker phases, for materials without it
+        for component in components:
+            material_id = component.get('material_id')
+            if not material_id or component.get('material_type', '') in ('aggregate', 'water'):
+                # Not a powder, so it cannot contain clinker
+                continue
+            if material_id == MaterialSelector.VOID_MATERIAL_ID:
+                # Empty space, not a stored material
+                continue
+            material = self.material_service.get_by_id(material_id)
+            if material is None:
+                # Reported where the volume fractions are calculated
+                continue
+            present = [name for name in CLINKER_PHASES
+                       if any(p.gem_phase_name == name and p.mass_fraction > 0
+                              for p in material.phases)]
+            if not present:
+                continue
+
+            owner_id = self.material_service.get_clinker_data_owner_id(material_id)
+            if owner_id is None and not (material.has_clinker or material.is_clinker):
+                separate[material.name] = present
+                continue
+
+            # This material is a cement or clinker, so its data must be complete.
+            # micgen cannot run without the first two sets of correlation data.
+            missing = []
+            fractions = (self.material_service.get_clinker_surface_fractions(owner_id) or {}
+                         if owner_id is not None else {})
+            correlations = (self.material_service.get_all_clinker_correlations(owner_id)
+                            if owner_id is not None else {})
+            if abs(sum(v or 0.0 for v in fractions.values()) - 1.0) > 0.01:
+                missing.append("surface fractions that sum to 1")
+            for name in ('sil', 'c3s'):
+                data = correlations.get(name)
+                if not data or _correlation_blob_is_degenerate(data):
+                    missing.append(f"'{name}' correlation data")
+            if missing:
+                raise MicgenInputGenerationError(
+                    f"'{material.name}' is a cement or clinker, but it does not have "
+                    f"{' or '.join(missing)}, so THAMES cannot make its clinker particles. "
+                    "Duplicate the original cement again, or make the material again from a "
+                    "cement or clinker with Add from Material.")
+            with_data.append(material.name)
+
+        if separate and with_data:
+            raise MicgenInputGenerationError(
+                f"'{next(iter(separate))}' has clinker phases as separate particles "
+                f"({', '.join(next(iter(separate.values())))}), which cannot be in the same mix as "
+                f"a cement or clinker ('{with_data[0]}'). THAMES would mix the two when it divides "
+                "the clinker into its phases.")
+
+        notes = [f"{', '.join(phases[:-1])} and {phases[-1]} in '{name}' will be placed as separate "
+                 "particles, each a single phase, because this material has no clinker data. To get "
+                 "clinker particles that contain several phases, make the material from a cement or "
+                 "clinker with Add from Material."
+                 for name, phases in separate.items() if len(phases) > 1]
+        return "\n\n".join(notes) or None
+
     def _find_clinker_material(self, mix_design: MixDesign) -> Optional[Material]:
         """
-        Find the clinker material in the mix design.
+        Find the material that holds the clinker data for the mix design.
 
-        Due to UI constraints, there can be at most one material with has_clinker=True.
-
-        There are two cases:
-        1. Materials created through "Add from Material" workflow have clinker_source_id
-           pointing to a separate clinker material
-        2. Migrated/self-contained cements have has_clinker=True but no clinker_source_id;
-           in this case, the material itself contains the clinker phases
+        Due to UI constraints, at most one material in a mix contains clinker.
 
         Args:
             mix_design: The mix design
 
         Returns:
-            The clinker material, or None if no clinker in mix
+            The material with the clinker data, or None if no clinker in mix
         """
         for component in mix_design.components:
             material = self.material_service.get_by_id(component['material_id'])
-            logger.info(f"_find_clinker_material: checking material_id={component['material_id']}, "
-                       f"name={material.name if material else 'NOT FOUND'}, "
-                       f"is_clinker={material.is_clinker if material else 'N/A'}, "
-                       f"has_clinker={material.has_clinker if material else 'N/A'}")
-            if material and material.has_clinker:
-                if material.clinker_source_id:
-                    # Case 1: Material references a separate clinker source
-                    clinker_material = self.material_service.get_by_id(material.clinker_source_id)
-                    if clinker_material:
-                        logger.debug(
-                            f"Found clinker material '{clinker_material.name}' "
-                            f"(source for '{material.name}')"
-                        )
-                        return clinker_material
-                    else:
-                        logger.warning(
-                            f"Material '{material.name}' references clinker_source_id={material.clinker_source_id} "
-                            f"but that material not found"
-                        )
-                else:
-                    # Case 2: Self-contained cement (e.g., migrated VCCTL cement)
-                    # The material itself contains the clinker phases
-                    logger.debug(
-                        f"Found self-contained clinker material '{material.name}' "
-                        f"(has_clinker=True, no clinker_source_id)"
-                    )
-                    return material
+            if not material or not (material.has_clinker or material.is_clinker):
+                # No clinker in this component
+                continue
+            owner_id = self.material_service.get_clinker_data_owner_id(material.id)
+            if owner_id is not None:
+                owner = self.material_service.get_by_id(owner_id)
+                logger.debug(f"Clinker data for '{material.name}' comes from '{owner.name}'")
+                return owner
 
         logger.debug("No clinker material found in mix")
         return None

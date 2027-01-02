@@ -34,11 +34,11 @@ from app.services.service_container import get_service_container
 from app.services.mix_service import MixService, MixComponent, MixDesign
 from app.models.material_types import MaterialType
 from app.services.microstructure_service import MicrostructureParams, PhaseType
-from app.services.micgen_input_service import MicgenInputService
+from app.services.micgen_input_service import MicgenInputGenerationError, MicgenInputService
 from app.services.material_service import MaterialService
 from app.services.psd_data_service import PSDDataService
 from app.services.phase_color_service import PhaseColorService
-from app.services.phase_id_mapping_service import PhaseIdMappingService
+from app.services.phase_id_mapping_service import CLINKER_PHASES, PhaseIdMappingService
 # Import centralized validation
 from app.validation import MixDesignValidator, ComponentData
 from app.widgets import GradingCurveWidget
@@ -988,6 +988,7 @@ class MixDesignPanel(Gtk.Box):
         else:
             # A used name would overwrite the earlier mix; take the next free one
             mix_name = self._unique_mix_name(mix_name)
+        clinker_note = None
         if not blocking_errors:
             mix_design = self._create_mix_design_from_ui()
             if mix_design is None:
@@ -1000,6 +1001,13 @@ class MixDesignPanel(Gtk.Box):
                 self._update_validation_display(validation_result)
                 if not validation_result['is_valid']:
                     blocking_errors = validation_result['errors']
+                else:
+                    try:
+                        clinker_note = self.micgen_input_service.check_clinker_data(
+                            [{'material_id': row['material_selector'].get_selected_material_id()}
+                             for row in self.component_rows if row['mass_spin'].get_value() > 0])
+                    except MicgenInputGenerationError as e:
+                        blocking_errors = [str(e)]
 
         if blocking_errors:
             self.logger.error(
@@ -1033,6 +1041,7 @@ class MixDesignPanel(Gtk.Box):
             f"This will create a 3D microstructure for mix: {mix_name}\n\n"
             "The process may take several minutes to complete.\n"
             f"Files will be saved to: Operations/{mix_name}/"
+            + (f"\n\nNote: {clinker_note}" if clinker_note else "")
         )
         
         response = dialog.run()
@@ -3318,8 +3327,10 @@ class MixDesignPanel(Gtk.Box):
                 material = self.material_service.get_by_id(material_id)
                 if not material or not getattr(material, 'psd_data_id', None):
                     continue
-                if not (getattr(material, 'is_clinker', False)
-                        or getattr(material, 'has_clinker', False)):
+                if not (material.is_clinker or material.has_clinker
+                        or any(p.gem_phase_name in CLINKER_PHASES and p.mass_fraction > 0
+                               for p in material.phases)):
+                    # Limestone, fly ash and so on: not the cement
                     continue
 
                 psd = self.psd_service.get_by_id(material.psd_data_id)

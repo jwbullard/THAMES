@@ -119,12 +119,17 @@ class MaterialTransferService:
         ]
         psd = {name: getattr(material.psd_data, name) for name in PSD_FIELDS}
         points = material.psd_data.psd_custom_points
-        psd['points_um_mass_fraction'] = json.loads(points) if points else None
+        points = json.loads(points) if points else None
+        if points and isinstance(points[0], dict):    # the form that old versions stored
+            points = [[p['diameter'], p['mass_fraction']] for p in points]
+        psd['points_um_mass_fraction'] = points
         result['psd'] = psd
 
-        surface = self.material_service.get_clinker_surface_fractions(material_id)
-        if surface is not None:
-            correlations = self.material_service.get_all_clinker_correlations(material_id)
+        # The data of an older material can be with the clinker it was made from.
+        owner_id = self.material_service.get_clinker_data_owner_id(material_id)
+        if owner_id is not None:
+            surface = self.material_service.get_clinker_surface_fractions(owner_id)
+            correlations = self.material_service.get_all_clinker_correlations(owner_id)
             result['clinker'] = {
                 'surface_fractions': surface,
                 'correlations_base64': {

@@ -456,7 +456,10 @@ class HydrationInputService:
         # Add hydration products to mapping
         # IMPORTANT: Use the GEMS phase name, not the product key
         # e.g., "hydrotalcite" (key) -> "OH-hydrotalc" (GEMS phase name)
-        next_id = mapping.next_available_id
+        # Number the products straight on from the last phase. next_available_id cannot be
+        # used: it skips ID 8 (aggregate) when the mix holds only clinker phases, and the
+        # backend stops if the phase IDs have a gap.
+        next_id = max(mapping.micro_to_gem) + 1
         for product_name in config.hydration_products:
             # Look up the GEMS phase name from the hydration products service
             product_data = self.hydration_products_service.get_product_data(product_name)

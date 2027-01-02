@@ -12,6 +12,7 @@ import logging
 from typing import Optional, List, Dict
 
 from app.services.material_service import MaterialService
+from app.services.phase_id_mapping_service import CLINKER_PHASES
 from app.services.microstructure_service import MicrostructureService
 from app.models import MaterialCreate, MaterialUpdate
 from app.widgets.phase_composition_editor import PhaseCompositionEditor
@@ -347,10 +348,8 @@ class MaterialDialog(Gtk.Dialog):
         scrolled.add(self.desc_textview)
         content.pack_start(scrolled, False, False, 0)
 
-        # Track clinker source
-        self.clinker_source_id = None
-        if self.material:
-            self.clinker_source_id = getattr(self.material, 'clinker_source_id', None)
+        # True once Add from Material brings in clinker, whose data is then copied on saving
+        self.clinker_data_to_copy = False
 
         # Track last directory used for correlation files
         self.last_correlation_directory = None
@@ -437,7 +436,8 @@ class MaterialDialog(Gtk.Dialog):
                 self.clinker_source_box.show_all()
 
                 # Restore clinker tracking in phase editor
-                clinker_phase_names = [p.gem_phase_name for p in clinker.phases]
+                clinker_phase_names = [p.gem_phase_name for p in clinker.phases
+                                       if clinker.is_clinker or p.gem_phase_name in CLINKER_PHASES]
                 self.phase_editor.set_clinker_source(
                     clinker_material_id=clinker.id,
                     clinker_material_name=clinker.name,
@@ -499,7 +499,7 @@ class MaterialDialog(Gtk.Dialog):
 
     def _on_clinker_source_added(self, widget, clinker_material_id):
         """Handle clinker-source-added signal from phase editor."""
-        self.clinker_source_id = clinker_material_id
+        self.clinker_data_to_copy = True
         clinker = self.material_service.get_by_id(clinker_material_id)
         clinker_name = clinker.name if clinker else f"ID {clinker_material_id}"
 
@@ -718,6 +718,16 @@ class MaterialDialog(Gtk.Dialog):
                     self._show_error(f"Clinker surface fractions must sum to 1.0 (currently {total:.4f})")
                     return False
 
+            # A material made with Add from Material gets its own copy of the clinker
+            # data, so it does not depend on the material it came from.
+            contains_clinker = any(p['phase_name'] in CLINKER_PHASES for p in phase_composition)
+            clinker_source_id = self.phase_editor.clinker_source_id if contains_clinker else None
+            if material_type != "clinker" and self.clinker_data_to_copy and clinker_source_id:
+                surface_fractions = self.material_service.get_clinker_surface_fractions(clinker_source_id)
+                surface_fractions = {key: value or 0.0 for key, value in surface_fractions.items()}
+                # Include the empty ones, to replace data from an earlier source
+                correlations = self.material_service.get_all_clinker_correlations(clinker_source_id)
+
             # Get particle shape settings
             shape_selection = self.shape_combo.get_active_id() or "sphere"
             if shape_selection.lower() in ('sphere', 'spherical'):
@@ -750,8 +760,6 @@ class MaterialDialog(Gtk.Dialog):
                     self.material_name = created_material.name
                 else:
                     # Create simple material
-                    # Determine if it has clinker (from phases added from a clinker material)
-                    has_clinker = self.clinker_source_id is not None
                     material_data = MaterialCreate(
                         name=name,
                         tags=tags,
@@ -759,23 +767,26 @@ class MaterialDialog(Gtk.Dialog):
                         specific_surface_area=ssa if ssa > 0 else None,
                         **psd_fields,
                         description=desc if desc else None,
-                        has_clinker=has_clinker,
-                        clinker_source_id=self.clinker_source_id,
+                        has_clinker=clinker_source_id is not None,
+                        clinker_source_id=clinker_source_id,
                         particle_shape_type=particle_shape_type,
                         particle_shape_set=particle_shape_set
                     )
                     created_material = self.material_service.create(
                         material_data,
-                        phase_compositions=phase_compositions
+                        phase_compositions=phase_compositions,
+                        clinker_surface_fractions=surface_fractions,
+                        clinker_correlations=correlations
                     )
                     self.material_name = created_material.name
 
                 self.logger.info(f"Created {material_type} material: {self.material_name}")
             else:
                 # Update existing material
-                # Preserve has_clinker if it was already True (for self-contained cements)
-                # or set it True if clinker_source_id is set (for composites)
-                has_clinker = self.clinker_source_id is not None or getattr(self.material, 'has_clinker', False)
+                # A cement has clinker phases and the data that goes with them
+                has_clinker = contains_clinker and (
+                    clinker_source_id is not None
+                    or self.material_service.get_clinker_data_owner_id(self.material.id) is not None)
                 material_data = MaterialUpdate(
                     name=name,
                     tags=tags,
@@ -785,7 +796,7 @@ class MaterialDialog(Gtk.Dialog):
                     description=desc if desc else None,
                     is_clinker=(material_type == "clinker"),
                     has_clinker=has_clinker,
-                    clinker_source_id=self.clinker_source_id,
+                    clinker_source_id=clinker_source_id,
                     particle_shape_type=particle_shape_type,
                     particle_shape_set=particle_shape_set
                 )

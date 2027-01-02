@@ -369,6 +369,17 @@ class MaterialService(BaseService[Material, MaterialCreate, MaterialUpdate]):
                     raise ServiceError(f"Material '{material.name}' is immutable (migrated from VCCTL)")
 
                 name = material.name
+                # Materials made from this one keep their own copy of its clinker
+                # data, except some older ones that only have the link.
+                made_from_it = session.query(Material).filter_by(clinker_source_id=material_id).all()
+                dependent = [m.name for m in made_from_it if not m.clinker_data]
+                if dependent:
+                    raise ServiceError(
+                        f"'{name}' cannot be deleted, because its clinker data is used by: "
+                        f"{', '.join(dependent)}")
+                for other in made_from_it:
+                    other.clinker_source_id = None
+                session.flush()
                 session.delete(material)
                 session.flush()
 
@@ -928,6 +939,23 @@ class MaterialService(BaseService[Material, MaterialCreate, MaterialUpdate]):
         except Exception as e:
             self.logger.error(f"Failed to get clinker surface fractions: {e}")
             raise ServiceError(f"Failed to get surface fractions: {e}")
+
+    def get_clinker_data_owner_id(self, material_id: int) -> Optional[int]:
+        """Find which material holds the clinker data that a material uses.
+
+        Usually that is the material itself. Some older materials have only a
+        link to the clinker they were made from.
+
+        Returns:
+            ID of the material with the data, or None if there is no data
+        """
+        if self.get_clinker_extension(material_id):
+            return material_id
+        material = self.get_by_id(material_id)
+        source_id = material.clinker_source_id if material else None
+        if source_id and self.get_by_id(source_id) and self.get_clinker_extension(source_id):
+            return source_id
+        return None
 
     def get_clinker_extension(self, material_id: int) -> Optional[ClinkerExtension]:
         """

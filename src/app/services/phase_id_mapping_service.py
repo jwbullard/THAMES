@@ -502,20 +502,18 @@ class PhaseIdMappingService:
         # Check if remapping is actually needed
         if all(old == new for old, new in old_to_new.items()):
             self.logger.info("Phase IDs are already sequential, no remapping needed")
-            # Still return the mapping for consistency
-            new_mapping = self._create_mapping_from_dict(mapping_data)
-            return old_to_new, new_mapping
+        else:
+            # Step 4: Remap voxel data
+            remapped_voxels = np.vectorize(lambda x: old_to_new.get(x, x))(voxel_data)
 
-        # Step 4: Remap voxel data
-        remapped_voxels = np.vectorize(lambda x: old_to_new.get(x, x))(voxel_data)
+            # Step 5: Write remapped microstructure
+            self._write_microstructure_file(
+                output_microstructure_path, header_lines, remapped_voxels, dimensions
+            )
+            self.logger.info(f"Wrote remapped microstructure to {output_microstructure_path}")
 
-        # Step 5: Write remapped microstructure
-        self._write_microstructure_file(
-            output_microstructure_path, header_lines, remapped_voxels, dimensions
-        )
-        self.logger.info(f"Wrote remapped microstructure to {output_microstructure_path}")
-
-        # Step 6: Update phase mapping
+        # Step 6: Update phase mapping. This is needed even if no voxel changed: the
+        # mapping still lists clinker phases that the microstructure does not contain.
         new_mapping = self._remap_phase_mapping(mapping_data, old_to_new)
 
         # Step 7: Write updated phase mapping (preserve nested structure if original had it)
@@ -663,20 +661,6 @@ class PhaseIdMappingService:
             new_mapping.next_available_id = FIRST_SOLID
 
         return new_mapping
-
-    def _create_mapping_from_dict(self, mapping_data: Dict[str, Any]) -> PhaseIdMapping:
-        """Create a PhaseIdMapping from a dictionary (e.g., loaded from JSON)."""
-        mapping = PhaseIdMapping()
-
-        mapping.gem_to_micro = mapping_data.get('gem_to_micro', {})
-        mapping.micro_to_gem = {
-            int(k): v for k, v in mapping_data.get('micro_to_gem', {}).items()
-        }
-        mapping.has_clinker = mapping_data.get('has_clinker', False)
-        mapping.clinker_phase_ids = mapping_data.get('clinker_phase_ids', {})
-        mapping.next_available_id = mapping_data.get('next_available_id', FIRST_SOLID)
-
-        return mapping
 
 
 # Module-level singleton

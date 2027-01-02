@@ -683,6 +683,33 @@ class MigrationManager:
             self.logger.error(f"Failed to apply ClassF-FlyAsh description migration: {e}")
             raise
 
+    def _apply_ma157_surface_fractions_migration(self) -> None:
+        """Fill in the clinker surface fractions of ma157 where they are blank.
+
+        The database that comes with THAMES has had them since April 2026, but
+        databases made before that do not. Copies of ma157, recognized by their
+        correlation data, are filled in too. Idempotent.
+        """
+        try:
+            self.logger.info("Applying ma157 surface-fraction migration...")
+            with self.db_service.get_session() as session:
+                session.execute(text(
+                    "UPDATE clinker_extension SET c3s_surface_fraction = 0.5611, "
+                    "c2s_surface_fraction = 0.2396, c3a_surface_fraction = 0.12, "
+                    "c4af_surface_fraction = 0.0672, k2so4_surface_fraction = 0.012, "
+                    "na2so4_surface_fraction = 0.0, updated_at = CURRENT_TIMESTAMP "
+                    "WHERE COALESCE(c3s_surface_fraction, c2s_surface_fraction, c3a_surface_fraction, "
+                    "c4af_surface_fraction, k2so4_surface_fraction, na2so4_surface_fraction) IS NULL "
+                    "AND correlation_sil = (SELECT e.correlation_sil FROM clinker_extension e "
+                    "JOIN material m ON m.id = e.material_id WHERE m.name = 'ma157')"))
+                session.add(Migration(
+                    version="20270101_01_ma157_surface_fractions",
+                    name="ma157 clinker surface fractions (alpha-5)"))
+                session.commit()
+        except Exception as e:
+            self.logger.error(f"Failed to apply ma157 surface-fraction migration: {e}")
+            raise
+
     def upgrade_database(self) -> None:
         """Upgrade database to latest version."""
         try:
@@ -730,6 +757,9 @@ class MigrationManager:
                 # ClassF-FlyAsh description (alpha-4.5)
                 if "20261130_01_classf_flyash_description" not in applied_migrations:
                     self._apply_classf_flyash_description_migration()
+
+                if "20270101_01_ma157_surface_fractions" not in applied_migrations:
+                    self._apply_ma157_surface_fractions_migration()
 
                 self.logger.info(f"Current version: {version_info['current_version']}")
                 self.logger.info(f"Applied migrations: {version_info['applied_migrations']}")

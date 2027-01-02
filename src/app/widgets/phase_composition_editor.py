@@ -16,6 +16,7 @@ from app.models.material import PHASE_FRACTION_TOLERANCE
 from app.services.gems_parser_service import GEMSParserService
 from app.widgets.gems_phase_selector import GEMSPhaseSelector
 from app.services.material_service import MaterialService
+from app.services.phase_id_mapping_service import CLINKER_PHASES
 
 
 # Normalizing a total further than this from 1.0 asks for confirmation first
@@ -86,7 +87,8 @@ class PhaseCompositionEditor(Gtk.Box):
 
         # Add from Material button (only if material_service is available)
         add_material_btn = Gtk.Button(label="Add from Material")
-        add_material_btn.set_tooltip_text("Add all phases from an existing material")
+        add_material_btn.set_tooltip_text(
+            "Add all phases of another material, as if the two were ground together")
         add_material_btn.connect('clicked', self._on_add_from_material_clicked)
         toolbar.pack_start(add_material_btn, False, False, 0)
         if not self.material_service:
@@ -263,8 +265,15 @@ class PhaseCompositionEditor(Gtk.Box):
             self._show_error(f"Material '{material.name}' has no phases defined")
             return
 
+        source_phases = [p.gem_phase_name for p in material.phases]
+        has_clinker = material.is_clinker or any(n in CLINKER_PHASES for n in source_phases)
+        clinker_source = None
+        if has_clinker:
+            clinker_source = self._get_clinker_source(material)
+            if clinker_source is None:
+                return  # The reason has been shown
+
         added_count = 0
-        clinker_phase_names = []  # Track phases added from this clinker
 
         for phase in material.phases:
             scaled_fraction = phase.mass_fraction * mass_fraction
@@ -293,49 +302,53 @@ class PhaseCompositionEditor(Gtk.Box):
                 self.store.append([phase_name, scaled_fraction])
                 self.logger.info(f"Added phase from material: {phase_name} ({scaled_fraction:.4f})")
 
-            # Track clinker phases
-            if material.is_clinker:
-                clinker_phase_names.append(phase_name)
-
             added_count += 1
+
+        if clinker_source is not None:
+            # Everything in a clinker counts as clinker; in a cement only the
+            # clinker phases do (not its gypsum, for example).
+            names = [n for n in source_phases if material.is_clinker or n in CLINKER_PHASES]
+            self.clinker_phase_names += [n for n in names if n not in self.clinker_phase_names]
+            self.set_clinker_source(clinker_source.id, clinker_source.name, self.clinker_phase_names)
+            self.emit('clinker-source-added', clinker_source.id)
 
         self._update_total_label()
         self.emit('composition-changed')
-
-        # If the material is a clinker, set up clinker tracking and show editor
-        if material.is_clinker:
-            # If this is the first clinker or a different clinker, set source
-            if not self.clinker_source_id or self.clinker_source_id == material.id:
-                self.clinker_source_id = material.id
-                self.clinker_source_name = material.name
-
-                # Add new clinker phases to tracking (avoid duplicates)
-                for phase_name in clinker_phase_names:
-                    if phase_name not in self.clinker_phase_names:
-                        self.clinker_phase_names.append(phase_name)
-            else:
-                # Different clinker being added - warn user
-                self.logger.warning(f"Adding phases from different clinker {material.name} - original was {self.clinker_source_name}")
-
-            # Calculate total clinker fraction from all clinker phases
-            total_clinker = sum(
-                p['mass_fraction'] for p in self.phases
-                if p['phase_name'] in self.clinker_phase_names
-            )
-
-            # Update clinker editor UI
-            self.clinker_label.set_markup(f"<b>Clinker from:</b> {material.name}")
-            self.clinker_fraction_spinner.set_value(total_clinker)
-
-            # Show clinker editor (use show_all to show all children)
-            self.clinker_editor.set_no_show_all(False)  # Allow show_all to work
-            self.clinker_editor.show_all()
-
-            # Emit the clinker-source-added signal
-            self.emit('clinker-source-added', material.id)
-            self.logger.info(f"Clinker source detected: {material.name} (id={material.id}, total={total_clinker:.4f})")
+        self._update_sg_from_phases()
 
         self.logger.info(f"Added {added_count} phases from material '{material.name}'")
+
+    def _get_clinker_source(self, material):
+        """Return the material that holds the clinker data of the material being added.
+
+        Shows the reason and returns None if its phases cannot be added.
+        """
+        owner_id = self.material_service.get_clinker_data_owner_id(material.id)
+        fractions = (self.material_service.get_clinker_surface_fractions(owner_id)
+                     if owner_id is not None else None) or {}
+        if abs(sum(v or 0.0 for v in fractions.values()) - 1.0) > 0.01:
+            self._show_error(f"'{material.name}' contains clinker phases, but its clinker surface "
+                             "fractions are missing or do not sum to 1. Its phases were not added.")
+            return None
+
+        already = any(p['phase_name'] in CLINKER_PHASES for p in self.phases)
+        if already and self.clinker_source_id != owner_id:
+            self._show_error(f"This material already contains clinker, so '{material.name}' was not "
+                             "added. A material can have clinker from only one source, because it has "
+                             "one set of clinker data.")
+            return None
+        return self.material_service.get_by_id(owner_id)
+
+    def _update_sg_from_phases(self):
+        """Calculate the specific gravity from the phases and send it to the SG field."""
+        total = self.get_total_mass_fraction()
+        if total <= 0.0 or not self.gems_parser:
+            return
+        # While the material is being built its fractions may not sum to 1 yet.
+        sg = self.gems_parser.calculate_material_specific_gravity(
+            {p['phase_name']: p['mass_fraction'] / total for p in self.phases})
+        if sg is not None:
+            self.emit('sg-calculated', sg)
 
     def _on_remove_phase_clicked(self, button):
         """Handle remove phase button click."""
@@ -696,21 +709,16 @@ class PhaseCompositionEditor(Gtk.Box):
         self.clinker_source_name = clinker_material_name
         self.clinker_phase_names = clinker_phase_names
 
-        # Calculate total clinker fraction
-        clinker_total = sum(
-            p['mass_fraction'] for p in self.phases
-            if p['phase_name'] in clinker_phase_names
-        )
-
         # Update UI
-        self.clinker_label.set_markup(f"<b>Clinker from:</b> {clinker_material_name}")
-        self.clinker_fraction_spinner.set_value(clinker_total)
+        self.clinker_label.set_markup(
+            f"<b>Clinker from:</b> {GLib.markup_escape_text(clinker_material_name)}")
+        self._update_clinker_total_from_phases()
 
         # Show clinker editor (use show_all to show all children)
         self.clinker_editor.set_no_show_all(False)  # Allow show_all to work
         self.clinker_editor.show_all()
 
-        self.logger.info(f"Restored clinker tracking: {clinker_material_name} (total={clinker_total:.4f})")
+        self.logger.info(f"Restored clinker tracking: {clinker_material_name}")
 
     def get_total_mass_fraction(self) -> float:
         """Get the sum of all mass fractions."""
@@ -859,8 +867,10 @@ class AddFromMaterialDialog(Gtk.Dialog):
         # Instructions
         info_label = Gtk.Label()
         info_label.set_markup(
-            "<small>Select a material to add all its phases.\n"
-            "Phases will be scaled by the mass fraction you specify.</small>"
+            "<small>Select a material to add all its phases, scaled by the mass fraction below.\n\n"
+            "The result is one powder, as if the materials were <b>ground together</b>: all its\n"
+            "phases share the particle size distribution and shape of the new material, which\n"
+            "you set yourself. To blend separate powders, add each one on the Mix Design page.</small>"
         )
         info_label.set_halign(Gtk.Align.START)
         content.pack_start(info_label, False, False, 0)
@@ -871,8 +881,8 @@ class AddFromMaterialDialog(Gtk.Dialog):
         scrolled.set_min_content_height(250)
         scrolled.set_can_focus(True)  # Enable keyboard navigation
 
-        # ListStore: id, name, is_clinker, phase_count
-        self.store = Gtk.ListStore(int, str, bool, int)
+        # ListStore: id, name, kind of clinker content, phase_count
+        self.store = Gtk.ListStore(int, str, str, int)
 
         # Get all materials
         all_materials = self.material_service.get_all()
@@ -883,7 +893,8 @@ class AddFromMaterialDialog(Gtk.Dialog):
             # Skip materials with no phases
             if not mat.phases:
                 continue
-            self.store.append([mat.id, mat.name, mat.is_clinker, len(mat.phases)])
+            kind = "Clinker" if mat.is_clinker else "Contains clinker" if mat.has_clinker else ""
+            self.store.append([mat.id, mat.name, kind, len(mat.phases)])
 
         self.treeview = Gtk.TreeView(model=self.store)
         self.treeview.set_headers_visible(True)
@@ -899,8 +910,8 @@ class AddFromMaterialDialog(Gtk.Dialog):
 
         # Column: Type (Clinker indicator)
         type_renderer = Gtk.CellRendererText()
-        type_column = Gtk.TreeViewColumn("Type", type_renderer)
-        type_column.set_cell_data_func(type_renderer, self._type_cell_func)
+        type_column = Gtk.TreeViewColumn("Type", type_renderer, text=2)
+        type_column.set_sort_column_id(2)
         self.treeview.append_column(type_column)
 
         # Column: Phase count
@@ -938,23 +949,13 @@ class AddFromMaterialDialog(Gtk.Dialog):
         self.preview_label.set_margin_top(10)
         content.pack_start(self.preview_label, False, False, 0)
 
-    def _type_cell_func(self, column, cell, model, iter, data=None):
-        """Format the type column."""
-        is_clinker = model.get_value(iter, 2)
-        if is_clinker:
-            cell.set_property("text", "Clinker")
-            cell.set_property("foreground", "blue")
-        else:
-            cell.set_property("text", "")
-            cell.set_property("foreground", None)
-
     def _on_selection_changed(self, selection):
         """Handle material selection change."""
         model, treeiter = selection.get_selected()
         if treeiter:
             mat_id = model.get_value(treeiter, 0)
             mat_name = model.get_value(treeiter, 1)
-            is_clinker = model.get_value(treeiter, 2)
+            kind = model.get_value(treeiter, 2)
             phase_count = model.get_value(treeiter, 3)
 
             # Get full material with phases
@@ -967,7 +968,7 @@ class AddFromMaterialDialog(Gtk.Dialog):
                 if len(phase_names) > 5:
                     phases_text += f", ... (+{len(phase_names) - 5} more)"
 
-                clinker_note = " (Clinker - will set as source)" if is_clinker else ""
+                clinker_note = " (its clinker data will be copied too)" if kind else ""
                 self.preview_label.set_markup(
                     f"<small><b>Phases:</b> {phases_text}{clinker_note}</small>"
                 )

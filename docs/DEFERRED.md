@@ -3150,3 +3150,34 @@ These files come from VCCTL and no page or menu opens them. Check each one befor
 - While the masses are being set, switch off the automatic water and w/b calculation (`auto_calculate_enabled` in `mix_design_panel.py`), so that it does not change the water partway through.
 - The mass fields hold a fixed number of decimals, so scaling rounds small components. Check that a component of a few tenths of a percent keeps its fraction.
 - Do nothing, and say why, when the powder mass is zero.
+
+---
+
+### Mass fractions are used as volume fractions when a microstructure is made
+
+**Kind.** Latent bug class. Found 2027-01-01 while testing Add from Material. From reading the code and from one generated paste; the effect on hydration results has not been measured.
+
+`micgen_input_service.py` uses each phase's **mass** fraction in its material as if it were the **volume** fraction, in two places:
+
+- `_aggregate_phases_by_name`: phase volume = material volume x phase mass fraction. This sets the volume of every phase in a material with more than one phase. Light phases get too little. Gypsum (2.3 g/cm3) in a cement of 3.15 would get only about 73 % of its proper volume, and so of its mass, which would leave the paste short of sulfate.
+- `_get_clinker_phase_fractions`: the clinker proportions for the DISTRIB step (`micgen.c` about line 4861). With GEMS densities, ferrite is about 19 % too high (relative) in cement133, belite 6 % too high, aluminate 4 % too low.
+
+**Fix.** Use volume = mass fraction x material density / phase density, with densities from the GEMS database. This changes every multi-phase material's microstructure, and so its hydration results, including sulfate-dependent ones. Measure the effect on one or two standard pastes first, and state the change in the release notes.
+
+---
+
+### Allow a cement and separate clinker phases in the same mix
+
+**Kind.** Improvement. Found 2027-01-01. Create Mix refuses this combination now.
+
+micgen's DISTRIB step divides **every** alite voxel in the paste into the clinker phases, and counts all voxels of the other clinker phases, so pure alite or belite particles beside a cement would be changed too. Allowing it means telling the two kinds of particle apart, for example by giving the separate ones temporary phase IDs until DISTRIB has finished.
+
+---
+
+### A hydration run that fails at startup does not say why
+
+**Kind.** Latent bug class. Found 2027-01-01 when the CaSiMix hydration failed.
+
+If the backend stops while it is building the lattice, or with an out-of-range array access or a data error, the Operations page shows only "Process exited with code 1". The reason is in `<operation>_stderr.log`, but `run_metadata.json` stays at `in_progress`. In `thames.cc`, the `EOBException` and `DataException` handlers (about lines 368 and 798) print the error without calling `runmeta::finalize`, as the GEMS handler does.
+
+**Fix.** Call `runmeta::finalize(1, ...)` with the exception's details in those handlers (backend change, so a new backend version). The UI then shows the reason without further changes.
