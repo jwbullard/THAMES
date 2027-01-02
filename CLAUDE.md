@@ -579,6 +579,15 @@ Full narrative: `docs/session97_summary.md`. Submodule `b1b9df2`; `fix/material-
 - **UI:** Load from previous shows creation dates, newest first; mix names keep periods.
 - **Next:** (1) shell formula with the full rate law (it slows alite too much); (2) the alpha.5 must-fix UI items, scope decisions, tests and builds.
 
+### Session 98 (Jan 1, 2027): backend 6.0.12–6.0.13; alpha.5 must-fix list done; phase volumes corrected
+
+Full narrative: `docs/session98_summary.md`. Submodule `14aa4d8`; everything on `main`, pushed.
+
+- **Backend:** 6.0.12 shell factor uses the full rate law; 6.0.13 strain energy sums all components.
+- **UI:** dead controls removed; full material export/import; Add from Material works with cements; clinker phases without clinker data become separate particles; clinker-only pastes hydrate; dates show the year everywhere.
+- **Mass fractions were used as volume fractions in every microstructure.** Fixed with GEMS densities (`get_phase_volume_fractions`). Gypsum and bassanite had about 3/4 of their proper amount; ettringite changes a lot (cement151 at 24 h: 3.8 → 8.0 vol%), DOR by ~0.005. **Do not compare new results point by point with older ones; remake mixes to get the correction.**
+- **Next:** small alpha.5 UI items, 14 outdated tests, release notes and Known Limitations, final test pastes, Mac and Windows builds.
+
 ---
 
 ## PRIORITY TASKS
