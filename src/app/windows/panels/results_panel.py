@@ -196,59 +196,10 @@ class ResultsPanel(Gtk.Box):
 
     def _sort_by_date(self, model, iter1, iter2, user_data):
         """Sort function for the date column."""
-        import datetime
-
-        date1_str = model.get_value(iter1, 2)
-        date2_str = model.get_value(iter2, 2)
-
-        # Parse date strings - handle different formats gracefully
-        try:
-            # Try to parse as ISO format first (YYYY-MM-DD HH:MM:SS)
-            if ' ' in date1_str:
-                date1 = datetime.datetime.strptime(date1_str, '%Y-%m-%d %H:%M:%S')
-            else:
-                date1 = datetime.datetime.strptime(date1_str, '%Y-%m-%d')
-        except (ValueError, TypeError):
-            try:
-                # Try alternative formats
-                date1 = datetime.datetime.strptime(date1_str, '%m/%d/%Y')
-            except (ValueError, TypeError):
-                # If parsing fails, use string comparison as fallback
-                date1_str = str(date1_str)
-                date2_str = str(date2_str)
-                if date1_str < date2_str:
-                    return -1
-                elif date1_str > date2_str:
-                    return 1
-                else:
-                    return 0
-
-        try:
-            if ' ' in date2_str:
-                date2 = datetime.datetime.strptime(date2_str, '%Y-%m-%d %H:%M:%S')
-            else:
-                date2 = datetime.datetime.strptime(date2_str, '%Y-%m-%d')
-        except (ValueError, TypeError):
-            try:
-                date2 = datetime.datetime.strptime(date2_str, '%m/%d/%Y')
-            except (ValueError, TypeError):
-                # Fallback to string comparison
-                date1_str = str(date1_str)
-                date2_str = str(date2_str)
-                if date1_str < date2_str:
-                    return -1
-                elif date1_str > date2_str:
-                    return 1
-                else:
-                    return 0
-
-        # Compare parsed dates
-        if date1 < date2:
-            return -1
-        elif date1 > date2:
-            return 1
-        else:
-            return 0
+        # The text is year-month-day hour:minute, so its order is the order in time
+        date1 = model.get_value(iter1, 2)
+        date2 = model.get_value(iter2, 2)
+        return (date1 > date2) - (date1 < date2)
 
     def _create_results_area(self) -> None:
         """Create the results analysis area."""
@@ -697,7 +648,7 @@ class ResultsPanel(Gtk.Box):
                                 latest_time = file_mtime
                     
                     from datetime import datetime
-                    completion_date = datetime.fromtimestamp(latest_time).strftime("%m/%d %H:%M")
+                    completion_date = datetime.fromtimestamp(latest_time).strftime("%Y-%m-%d %H:%M")
                 except Exception as e:
                     self.logger.warning(f"Could not determine completion date for {result_name}: {e}")
                 

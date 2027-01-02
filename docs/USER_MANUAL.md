@@ -520,7 +520,7 @@ To configure a hydration simulation, navigate to the **Hydration** tab. At the t
 
 Select this radio button to start a fresh simulation from a completed microstructure.
 
-1. Pick a microstructure from the **Microstructure** dropdown (must be previously generated)
+1. Pick a microstructure from the **Microstructure** dropdown (must be previously generated). The list shows each one's creation date, newest first
 2. Use the refresh button next to the dropdown if a newly generated microstructure does not appear
 3. The info line below the dropdown confirms the selected microstructure's size, resolution, and mix design
 

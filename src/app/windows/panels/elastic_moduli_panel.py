@@ -223,7 +223,18 @@ class ElasticModuliPanel(Gtk.Box):
         # Hydration combo with refresh button in a horizontal box
         hydration_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=5)
 
-        self.hydration_combo = Gtk.ComboBoxText()
+        # text to display, operation name (empty for a message), date
+        self.hydration_store = Gtk.ListStore(str, str, str)
+        self.hydration_combo = Gtk.ComboBox.new_with_model(self.hydration_store)
+        self.hydration_combo.set_id_column(1)
+        name_renderer = Gtk.CellRendererText()
+        self.hydration_combo.pack_start(name_renderer, True)
+        self.hydration_combo.add_attribute(name_renderer, "text", 0)
+        date_renderer = Gtk.CellRendererText()
+        date_renderer.set_property("xalign", 1.0)
+        date_renderer.set_property("xpad", 12)
+        self.hydration_combo.pack_start(date_renderer, False)
+        self.hydration_combo.add_attribute(date_renderer, "text", 2)
         self.hydration_combo.set_tooltip_text(
             "Choose from completed hydration operations"
         )
@@ -657,7 +668,7 @@ class ElasticModuliPanel(Gtk.Box):
             from pathlib import Path
 
             # Clear combo box
-            self.hydration_combo.remove_all()
+            self.hydration_store.clear()
 
             # Get operations directory from configuration
             operations_dir = self.service_container.directories_service.get_operations_path()
@@ -665,7 +676,7 @@ class ElasticModuliPanel(Gtk.Box):
 
             if not operations_dir.exists():
                 self.logger.warning(f"Operations folder not found: {operations_dir}")
-                self.hydration_combo.append("", "No completed hydration operations found")
+                self.hydration_store.append(["No completed hydration operations found", "", ""])
                 self.hydration_combo.set_sensitive(False)
                 self.available_hydration_operations = []
                 return
@@ -746,12 +757,11 @@ class ElasticModuliPanel(Gtk.Box):
             for op in hydration_operations:
                 # Try to get timestamp from database for display, fallback to filesystem mtime
                 from datetime import datetime
-                timestamp_str = datetime.fromtimestamp(op['mtime']).strftime('%m/%d %H:%M')
-                display_text = f"{op['name']} ({timestamp_str})"
-                self.hydration_combo.append(op['name'], display_text)
+                timestamp_str = datetime.fromtimestamp(op['mtime']).strftime('%Y-%m-%d %H:%M')
+                self.hydration_store.append([op['name'], op['name'], timestamp_str])
 
             if not hydration_operations:
-                self.hydration_combo.append("", "No completed hydration operations found")
+                self.hydration_store.append(["No completed hydration operations found", "", ""])
                 self.hydration_combo.set_sensitive(False)
                 self.logger.info("No completed hydration operations found")
             else:
@@ -762,7 +772,7 @@ class ElasticModuliPanel(Gtk.Box):
             self.logger.error(f"Error loading hydration operations: {e}")
             import traceback
             self.logger.error(traceback.format_exc())
-            self.hydration_combo.append("", "Error loading operations")
+            self.hydration_store.append(["Error loading operations", "", ""])
             self.hydration_combo.set_sensitive(False)
             self.available_hydration_operations = []
 
@@ -784,7 +794,7 @@ class ElasticModuliPanel(Gtk.Box):
             f"Refreshed hydration operations - found {len(self.available_hydration_operations)} operations"
         )
 
-    def _on_hydration_selection_changed(self, combo: Gtk.ComboBoxText) -> None:
+    def _on_hydration_selection_changed(self, combo: Gtk.ComboBox) -> None:
         """Handle hydration operation selection change (Phase 2: Lineage-aware)."""
         active_id = combo.get_active_id()
         if not active_id or active_id == "":

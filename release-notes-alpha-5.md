@@ -120,6 +120,8 @@ THAMES 1.0.0-alpha.5 - Release Notes
 
   47. **ma157 is complete in older databases.** If you first installed THAMES before May 2026, the built-in cement ma157 had no clinker surface fractions in your database. They are filled in when this version first starts.
   48. **A paste with only clinker phases can be hydrated.** Hydration stopped at once with "Process exited with code 1" when the starting microstructure had no other solid, such as gypsum or limestone. Mixes made with earlier versions now work too, without being made again.
+  49. **Hydration page: starting microstructures are listed newest first, with dates.** The list now looks like "Load from previous". The image file name is shown only if a folder holds more than one image.
+  50. **Results page: sorting by date takes the year into account.** The Last Modified column had no year, so results from the same month of different years were sorted together. It now shows the full date. So do the Started column on the Operations page, which had the same problem, and the list of hydration runs on the Elastic Moduli page.
 
 ### Known Limitations
 

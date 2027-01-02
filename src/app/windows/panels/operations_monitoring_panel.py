@@ -2476,7 +2476,7 @@ class OperationsMonitoringPanel(Gtk.Box):
             # Format start time for display
             start_time_str = ""
             if operation.start_time:
-                start_time_str = operation.start_time.strftime("%m/%d %H:%M")
+                start_time_str = operation.start_time.strftime("%Y-%m-%d %H:%M")
             else:
                 start_time_str = "Not started"
             

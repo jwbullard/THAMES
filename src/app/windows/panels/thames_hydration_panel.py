@@ -217,11 +217,17 @@ class THAMESHydrationPanel(Gtk.Box):
         self.micro_combo_box.pack_start(combo_label, False, False, 0)
 
         # ComboBox for microstructures
-        self.microstructure_store = Gtk.ListStore(str, str)  # display_name, path
+        # display name, path, creation date
+        self.microstructure_store = Gtk.ListStore(str, str, str)
         self.microstructure_combo = Gtk.ComboBox.new_with_model(self.microstructure_store)
         renderer = Gtk.CellRendererText()
         self.microstructure_combo.pack_start(renderer, True)
         self.microstructure_combo.add_attribute(renderer, "text", 0)
+        date_renderer = Gtk.CellRendererText()
+        date_renderer.set_property("xalign", 1.0)
+        date_renderer.set_property("xpad", 12)
+        self.microstructure_combo.pack_start(date_renderer, False)
+        self.microstructure_combo.add_attribute(date_renderer, "text", 2)
         self.microstructure_combo.set_hexpand(True)
         self.micro_combo_box.pack_start(self.microstructure_combo, True, True, 0)
 
@@ -1025,22 +1031,23 @@ class THAMESHydrationPanel(Gtk.Box):
 
         selected = self.selected_microstructure_path
         selected_time = self._modified_time(selected)
-        if selected_time is not None and str(selected) not in [path for _, path in rows]:
+        if selected_time is not None and str(selected) not in [row[1] for row in rows]:
             # Load from previous can select an image in a hydration folder,
             # which the search leaves out.
-            rows.append((f"(from operation) {selected.name}", str(selected)))
+            rows.append((f"(from operation) {selected.name}", str(selected),
+                         self._date_text(datetime.fromtimestamp(selected_time))))
 
         new_names = []
         if self._microstructures_listed:
             known = {row[1] for row in self.microstructure_store}
-            new_names = [name for name, path in rows if path not in known]
+            new_names = [name for name, path, _ in rows if path not in known]
         self._microstructures_listed = True
 
         self.microstructure_combo.handler_block_by_func(self._on_microstructure_changed)
         try:
             self.microstructure_store.clear()
-            for name, path in rows:
-                tree_iter = self.microstructure_store.append([name, path])
+            for name, path, date in rows:
+                tree_iter = self.microstructure_store.append([name, path, date])
                 if selected is not None and path == str(selected):
                     self.microstructure_combo.set_active_iter(tree_iter)
         finally:
@@ -1075,8 +1082,16 @@ class THAMESHydrationPanel(Gtk.Box):
         except OSError:
             return None
 
-    def _find_microstructures(self) -> List[Tuple[str, str]]:
-        """Starting microstructures on disk, as (name to display, path)."""
+    @staticmethod
+    def _date_text(when: datetime) -> str:
+        """A creation date as shown in the drop-down lists."""
+        return when.strftime("%Y-%m-%d %H:%M")
+
+    def _find_microstructures(self) -> List[Tuple[str, str, str]]:
+        """Starting microstructures on disk, newest first.
+
+        Each is (name to display, path, creation date).
+        """
         ops_dir = self.service_container.directories_service.get_operations_path()
         if not ops_dir.exists():
             self.logger.warning(f"Operations directory does not exist: {ops_dir}")
@@ -1087,10 +1102,9 @@ class THAMESHydrationPanel(Gtk.Box):
         unfinished = (operations_panel.get_unfinished_microstructure_names()
                       if operations_panel else set())
 
-        rows = []
-        # iterdir() returns filesystem order, which looks random to the
-        # user; list operations alphabetically (case-insensitive).
-        for op_dir in sorted(ops_dir.iterdir(), key=lambda p: p.name.lower()):
+        created_times = self._get_operation_creation_times()
+        found = []
+        for op_dir in ops_dir.iterdir():
             if not op_dir.is_dir():
                 # Not an operation
                 continue
@@ -1115,8 +1129,20 @@ class THAMESHydrationPanel(Gtk.Box):
                        if ".thames.img" not in f.name
                        and "h." not in f.name
                        and "HydrationOf_" not in f.name]
-            rows += [(f"{op_dir.name} / {f.name}", str(f)) for f in images]
-        return rows
+            for image in images:
+                created = created_times.get(op_dir.name)
+                if created is None:
+                    # The database has no record of it, so use the file's time.
+                    modified = self._modified_time(image)
+                    if modified is None:
+                        # The file was deleted after it was found: leave it out.
+                        continue
+                    created = datetime.fromtimestamp(modified)
+                # The file name matters only if the folder has several images
+                name = op_dir.name if len(images) == 1 else f"{op_dir.name} / {image.name}"
+                found.append((created, name, str(image)))
+        found.sort(reverse=True)
+        return [(name, path, self._date_text(created)) for created, name, path in found]
 
     # =========================================================================
     # Time Parameter Handlers
@@ -1959,7 +1985,7 @@ class THAMESHydrationPanel(Gtk.Box):
             self.load_operation_store.clear()
             for created, op_name, config_path in operations:
                 self.load_operation_store.append(
-                    [op_name, config_path, created.strftime("%Y-%m-%d %H:%M")]
+                    [op_name, config_path, self._date_text(created)]
                 )
         finally:
             self.load_operation_combo.handler_unblock_by_func(
@@ -2119,7 +2145,8 @@ class THAMESHydrationPanel(Gtk.Box):
             # display name so it's obvious this came from an operation
             # folder rather than the library.
             display = f"(from operation) {target_basename}"
-            new_iter = model.append([display, str(local_copy)])
+            date = self._date_text(datetime.fromtimestamp(local_copy.stat().st_mtime))
+            new_iter = model.append([display, str(local_copy), date])
             self.microstructure_combo.set_active_iter(new_iter)
             return local_copy
 
